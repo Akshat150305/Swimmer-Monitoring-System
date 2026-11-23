@@ -1,8 +1,8 @@
 # Project State: Swimmer Monitoring System
 
-**Current Phase:** PHASE 1 — STABILIZATION  
-**Last Updated:** November 24, 2026, 04:15 IST  
-**Git Commit:** Initial commit in progress
+**Current Phase:** PHASE 3 — SESSION MANAGEMENT (END-TO-END)  
+**Last Updated:** November 24, 2026, 04:30 IST  
+**Git Commit:** Ready for phase-2 commit
 
 ---
 
@@ -13,8 +13,8 @@
 | **Phase 0a** | Reconciliation of Pre-Existing Work | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 0b** | Edge/Firmware Read-Only Audit | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 1** | Stabilization (Git, Build Fix, Modular UI, Replay Tool) | **DONE-VERIFIED** | 2026-11-24 |
-| **Phase 2** | Backend Ingestion Robustness + REST API | **IN PROGRESS** | - |
-| **Phase 3** | Session Management (End-to-End) | NOT STARTED | - |
+| **Phase 2** | Backend Ingestion Robustness + REST API | **DONE-VERIFIED** | 2026-11-24 |
+| **Phase 3** | Session Management (End-to-End) | **IN PROGRESS** | - |
 | **Phase 4** | Labeled Data Collection Mode | NOT STARTED | - |
 | **Phase 5** | ML Dataset Research | NOT STARTED | - |
 | **Phase 6** | Data Preparation & Synthetic Generator | NOT STARTED | - |
@@ -141,15 +141,60 @@
 
 ---
 
+### Phase 2: Backend Ingestion Robustness + REST API
+- **What was done:**
+  1. Installed `zod` in backend.
+  2. Implemented `backend/src/utils/dataNormalizer.js` with Zod validation schemas for all 3 contracts (Swimmer 1 physio, Swimmer 2 left/right IMU, Swimmer 2 processed bilateral). Enabled `.passthrough()` for non-breaking additive fields and tracked rejection counters.
+  3. Updated `backend/src/models/SwimmerData.js` with nullable `sessionId`, `source`, `expiresAt`, TTL index, and compound indexes.
+  4. Implemented `backend/src/services/telemetryBatcher.js` with high-throughput batch insertion (`insertMany`, 500 ms interval, 250 batch limit) and backpressure protection (dropping oldest when queue exceeds 5000) to safely handle ~151 packets/sec ingestion load.
+  5. Implemented `backend/src/services/qualityTracker.js` tracking packet rates (Hz), sequence gaps, duplicates, out-of-order count, sequence resets, arrival skew, and computed quality scores.
+  6. Implemented `backend/src/services/socketService.js` managing Socket.IO lifecycle and periodic 1 Hz `swimmer:quality` event broadcasts.
+  7. Updated `backend/src/services/mqttService.js` to validate via `dataNormalizer`, record quality via `qualityTracker`, broadcast live via `socketService`, and batch persist via `telemetryBatcher`, removing performance-degrading per-packet console logging.
+  8. Implemented full REST API in `backend/src/controllers/swimmerController.js` and `backend/src/routes/swimmerRoutes.js`:
+     - `GET /api/swimmers`: lists athletes with live connection state, Hz, and quality score.
+     - `GET /api/swimmers/:id/latest`: retrieves latest telemetry per dataType.
+     - `GET /api/swimmers/:id/history`: queries historical telemetry with filters (`dataType`, `sessionId`, `startTime`, `endTime`, `limit`, `downsample`).
+     - `GET /api/swimmers/:id/quality`: returns detailed stream quality diagnostics.
+     - `GET /api/swimmers/:id/export`: streams raw left/right IMU + processed bilateral data as CSV or JSON.
+  9. Documented all endpoints and events in `docs/API.md`.
+  10. Built native Node 24 test suite (`node --test`) covering Zod validation, quality tracking, batching backpressure, and REST API routes (22 tests passing).
+- **Files Created / Modified:**
+  - `backend/package.json`
+  - `backend/src/models/SwimmerData.js`
+  - `backend/src/utils/dataNormalizer.js`
+  - `backend/src/services/telemetryBatcher.js`
+  - `backend/src/services/qualityTracker.js`
+  - `backend/src/services/socketService.js`
+  - `backend/src/services/mqttService.js`
+  - `backend/src/controllers/swimmerController.js`
+  - `backend/src/routes/swimmerRoutes.js`
+  - `backend/src/server.js`
+  - `backend/test/dataNormalizer.test.js`
+  - `backend/test/qualityTracker.test.js`
+  - `backend/test/telemetryBatcher.test.js`
+  - `backend/test/apiRoutes.test.js`
+  - `docs/API.md`
+- **Commands Run & Exact Results:**
+  - `cd backend; npm test` -> Exited code 0 (22 tests passed in 1314ms).
+  - `cd frontend; npm run build` -> Exited code 0 (built in 856ms).
+- **Known Issues:** None. Ingestion robustness and REST APIs verified.
+- **Decisions & Reasons:**
+  - Kept Mongo document structure backward-compatible with legacy database records.
+  - Used batch insertions with backpressure queue dropping oldest packets rather than blocking the Node event loop under heavy load.
+
+---
+
 ## 4. Open Blockers
-- **None.** Rule 4 blocker unblocked per user authorization: firmware reference copies sanitized with placeholders and kept tracked in git.
+- **None.**
 
 ---
 
 ## 5. NEXT ACTION
-- Execute initial git commit (`phase-0: initial workspace setup with sanitized firmware and audit docs`).
-- Fix frontend compile errors in `App.tsx` (stray `x`, unused variables).
-- Decompose frontend into modular architecture (`src/pages/*`, `src/components/*`, `src/hooks/*`, `src/lib/*`, `src/types/*`) with `react-router-dom`.
-- Implement buffer queue & throttled state flushing in frontend to prevent render thrashing at $\ge 100$ Hz.
-- Implement dev replay tool in `tools/replay/`.
-- Verify build, lint, and typecheck pass, and commit `phase-1: stabilization, modular frontend, and dev replay tool`.
+- Commit Phase 2: `phase-2: backend ingestion robustness and rest api`.
+- Begin **Phase 3: Session Management (End-to-End)**:
+  - Verify and upgrade `backend/src/models/Session.js` schema (pool length, stroke type, athlete metadata, metrics, status).
+  - Implement session lifecycle service and REST endpoints (`POST /api/sessions/start`, `POST /api/sessions/:id/stop`, `GET /api/sessions`, `GET /api/sessions/:id`).
+  - Attach active session UUID to incoming telemetry in `mqttService`.
+  - Calculate session summaries on stop (duration, total distance, average HR, stroke count, average velocity, quality score).
+  - Connect frontend `SessionHistory.tsx` to real API with session details drawer/modal.
+  - Test session lifecycle with unit/integration tests and commit `phase-3`.

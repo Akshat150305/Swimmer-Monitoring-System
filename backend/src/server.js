@@ -1,89 +1,97 @@
-
 require("dotenv").config();
 
 const express = require("express");
 const http = require("http");
 const cors = require("cors");
 const mongoose = require("mongoose");
-const { Server } = require("socket.io");
-const { startMqttService, getMqttStatus } = require("./services/mqttService");
+
 const connectDatabase = require("./config/database");
+const socketService = require("./services/socketService");
+const { startMqttService, getMqttStatus } = require("./services/mqttService");
+const swimmerRoutes = require("./routes/swimmerRoutes");
 
 const DB_STATES = {
-    0: "disconnected",
-    1: "connected",
-    2: "connecting",
-    3: "disconnecting"
+  0: "disconnected",
+  1: "connected",
+  2: "connecting",
+  3: "disconnecting",
 };
 
 const app = express();
 const server = http.createServer(app);
 
-const io = new Server(server, {
-    cors: {
-        origin: process.env.CORS_ORIGIN || "http://localhost:5173",
-        methods: ["GET", "POST"]
-    }
-});
+const corsOrigin = process.env.CORS_ORIGIN || "http://localhost:5173";
 
-app.use(cors({
-    origin: process.env.CORS_ORIGIN || "http://localhost:5173"
-}));
+// Initialize Socket.IO with socketService
+const io = socketService.init(server, corsOrigin);
+
+app.use(
+  cors({
+    origin: corsOrigin,
+  })
+);
 
 app.use(express.json());
 
+// Base Route
 app.get("/", (req, res) => {
-    res.json({
-        success: true,
-        message: "Swimmer Monitoring System Backend is running"
-    });
+  res.json({
+    success: true,
+    message: "Swimmer Monitoring System Backend is running",
+    version: "2.0.0",
+  });
 });
 
+// Comprehensive Health Check
 app.get("/api/health", (req, res) => {
-    const dbState = DB_STATES[mongoose.connection.readyState] || "unknown";
-    const mqttStatus = getMqttStatus();
-    const isHealthy = mongoose.connection.readyState === 1 && mqttStatus.connected;
+  const dbState = DB_STATES[mongoose.connection.readyState] || "unknown";
+  const mqttStatus = getMqttStatus();
+  const isHealthy = mongoose.connection.readyState === 1 && mqttStatus.connected;
 
-    res.status(isHealthy ? 200 : 503).json({
-        success: isHealthy,
-        server: "running",
-        uptimeSeconds: Math.floor(process.uptime()),
-        database: {
-            state: dbState,
-            readyState: mongoose.connection.readyState,
-            name: mongoose.connection.name || null
-        },
-        mqtt: {
-            connected: mqttStatus.connected,
-            lastPackets: mqttStatus.lastPackets
-        }
-    });
+  res.status(isHealthy ? 200 : 503).json({
+    success: isHealthy,
+    server: "running",
+    uptimeSeconds: Math.floor(process.uptime()),
+    database: {
+      state: dbState,
+      readyState: mongoose.connection.readyState,
+      name: mongoose.connection.name || null,
+    },
+    mqtt: {
+      connected: mqttStatus.connected,
+      lastPackets: mqttStatus.lastPackets,
+      packetCounts: mqttStatus.packetCounts,
+    },
+    ingestion: {
+      validation: mqttStatus.validation,
+      batcher: mqttStatus.batcher,
+    },
+    socketClients: socketService.getClientCount(),
+  });
 });
 
-io.on("connection", (socket) => {
-    console.log("Frontend connected:", socket.id);
-
-    socket.on("disconnect", () => {
-        console.log("Frontend disconnected:", socket.id);
-    });
-});
+// REST API Routes
+app.use("/api/swimmers", swimmerRoutes);
 
 const PORT = process.env.PORT || 3000;
 
 const startServer = async () => {
-    try {
-        await connectDatabase();
+  try {
+    await connectDatabase();
 
-        server.listen(PORT, "0.0.0.0", () => {
-            console.log(`Backend running on port ${PORT}`);
-
-            startMqttService(io);
-        });
-
-    } catch (error) {
-        console.error("Server startup failed:", error);
-        process.exit(1);
-    }
+    server.listen(PORT, "0.0.0.0", () => {
+      console.log(`Backend running on port ${PORT}`);
+      startMqttService(io);
+    });
+  } catch (error) {
+    console.error("Server startup failed:", error);
+    process.exit(1);
+  }
 };
 
-startServer();
+// Start server only if executed directly
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = { app, server };
