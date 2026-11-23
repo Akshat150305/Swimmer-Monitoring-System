@@ -1,0 +1,40 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+*.env
+
+# Dependencies
+node_modules/
+package-lock.json.backup
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+.tmp/
+
+# Python virtual environments & bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Data and logs
+*.log
+*.csv
+edge_rpi/logs/
+edge_rpi/processing/swimmer2/*.csv
+edge_rpi/processing/swimmer2/*.log
+ml/data/raw/
+ml/data/processed/
+ml/models/*/*.onnx
+ml/models/*/*.pt
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini

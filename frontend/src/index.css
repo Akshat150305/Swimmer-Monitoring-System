@@ -1,0 +1,150 @@
+
+@import "tailwindcss";
+
+/* =========================================================
+   SWIMMER MONITOR — GLOBAL DESIGN SYSTEM
+   Hybrid light theme | Teal accent | Balanced density
+========================================================= */
+
+:root {
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+
+  color: #082F3A;
+  background: #F3F7F8;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --sm-primary: #073B45;
+  --sm-accent: #087F8C;
+  --sm-accent-light: #EAF4F4;
+  --sm-background: #F3F7F8;
+  --sm-surface: #FFFFFF;
+  --sm-border: #E2E8F0;
+  --sm-text: #082F3A;
+  --sm-muted: #64748B;
+
+  --sm-radius: 16px;
+  --sm-shadow: 0 2px 8px rgba(8, 47, 58, 0.04);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  min-height: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--sm-background);
+  color: var(--sm-text);
+}
+
+body,
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--sm-accent);
+  outline-offset: 3px;
+}
+
+::selection {
+  color: #FFFFFF;
+  background: #087F8C;
+}
+
+/* Scrollbars */
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 20px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* Recharts */
+
+.recharts-tooltip-wrapper {
+  outline: none;
+}
+
+.recharts-default-tooltip {
+  border: 1px solid #E2E8F0 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 8px 24px rgba(8, 47, 58, 0.08) !important;
+}
+
+.recharts-legend-item-text {
+  color: #475569 !important;
+  font-size: 12px;
+}
+
+.recharts-cartesian-axis-tick-value {
+  fill: #64748B;
+  font-size: 11px;
+}
+
+/* Responsive typography */
+
+@media (max-width: 640px) {
+  html {
+    font-size: 14px;
+  }
+}
+
+/* Reduced motion accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

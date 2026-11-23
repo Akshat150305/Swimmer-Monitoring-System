@@ -1,0 +1,38 @@
+{
+  "system": {
+    "name": "Swimmer Monitoring System",
+    "version": "1.0.0",
+    "phase": 1
+  },
+  "mqtt": {
+    "host": "127.0.0.1",
+    "port": 1883,
+    "username": "swimmer",
+    "keepalive": 60
+  },
+  "swimmers": {
+    "swimmer_1": {
+      "enabled": true,
+      "mode": "simulation",
+      "data_topic": "swimmer/1/data",
+      "control_topic": "swimmer/1/control"
+    },
+    "swimmer_2": {
+      "enabled": true,
+      "mode": "dual_imu",
+      "left_topic": "swimmer/2/left/imu",
+      "right_topic": "swimmer/2/right/imu",
+      "processed_topic": "swimmer/2/processed",
+      "sync_topic": "swimmer/2/sync"
+    },
+    "swimmer_3": {
+      "enabled": false,
+      "mode": "dataset",
+      "status": "phase_2"
+    }
+  },
+  "imu": {
+    "sampling_rate_hz": 100,
+    "sync_tolerance_ms": 10
+  }
+}
