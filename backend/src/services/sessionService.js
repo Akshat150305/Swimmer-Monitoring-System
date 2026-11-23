@@ -273,6 +273,75 @@ class SessionService {
     await session.save();
     return session.toObject();
   }
+
+  async deleteSegmentLabel(sessionId, labelId) {
+    const session = await Session.findOne({
+      $or: [{ sessionId }, { _id: sessionId.match(/^[0-9a-fA-F]{24}$/) ? sessionId : null }],
+    });
+    if (!session) {
+      throw new Error(`Session not found: ${sessionId}`);
+    }
+
+    session.labeledSegments = session.labeledSegments.filter((seg) => seg.id !== labelId);
+    await session.save();
+    return session.toObject();
+  }
+
+  async exportLabeledDataset(sessionId, { format = "csv", labeledOnly = false } = {}) {
+    const session = await Session.findOne({
+      $or: [{ sessionId }, { _id: sessionId.match(/^[0-9a-fA-F]{24}$/) ? sessionId : null }],
+    }).lean();
+    if (!session) {
+      throw new Error(`Session not found: ${sessionId}`);
+    }
+
+    const query = {
+      $or: [
+        { sessionId: session.sessionId },
+        {
+          swimmerId: session.swimmerId,
+          receivedAt: {
+            $gte: session.startedAt,
+            $lte: session.endedAt || new Date(),
+          },
+        },
+      ],
+    };
+
+    const records = await SwimmerData.find(query).sort({ receivedAt: 1 }).lean();
+
+    const segments = (session.labeledSegments || []).map((s) => ({
+      id: s.id,
+      startMs: new Date(s.startTime).getTime(),
+      endMs: new Date(s.endTime).getTime(),
+      stroke: s.stroke,
+      cadence: s.cadence,
+      rpe: s.rpe,
+    }));
+
+    const labeledRecords = [];
+    for (const r of records) {
+      const tMs = new Date(r.receivedAt).getTime();
+      const matchingSeg = segments.find((s) => tMs >= s.startMs && tMs <= s.endMs);
+
+      if (labeledOnly && !matchingSeg) {
+        continue;
+      }
+
+      labeledRecords.push({
+        receivedAt: r.receivedAt,
+        swimmerId: r.swimmerId,
+        dataType: r.dataType,
+        label: matchingSeg ? matchingSeg.stroke : "unlabeled",
+        cadence: matchingSeg ? matchingSeg.cadence : null,
+        rpe: matchingSeg ? matchingSeg.rpe : null,
+        segmentId: matchingSeg ? matchingSeg.id : null,
+        data: r.data,
+      });
+    }
+
+    return { session, records: labeledRecords };
+  }
 }
 
 // Singleton

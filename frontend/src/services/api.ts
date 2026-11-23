@@ -84,6 +84,17 @@ export const api = {
     return res.data;
   },
 
+  async deleteSessionLabel(sessionId: string, labelId: string) {
+    const res = await apiClient.delete<{ success: boolean; message: string; session: SessionRecord }>(
+      `/api/sessions/${sessionId}/labels/${labelId}`
+    );
+    return res.data;
+  },
+
+  getDatasetExportUrl(sessionId: string, format: "csv" | "json" = "csv", labeledOnly: boolean = true) {
+    return `${API_BASE_URL}/api/sessions/${sessionId}/export-dataset?format=${format}&labeledOnly=${labeledOnly}`;
+  },
+
   getExportUrl(swimmerId: number, sessionId?: string, format: "csv" | "json" = "csv") {
     let url = `${API_BASE_URL}/api/swimmers/${swimmerId}/export?format=${format}`;
     if (sessionId) {

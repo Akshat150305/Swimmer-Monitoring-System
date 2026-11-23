@@ -139,6 +139,115 @@ const addSegmentLabel = async (req, res) => {
   }
 };
 
+// 8. DELETE /api/sessions/:id/labels/:labelId - Delete a labeled segment
+const deleteSegmentLabel = async (req, res) => {
+  try {
+    const { id, labelId } = req.params;
+    const session = await sessionService.deleteSegmentLabel(id, labelId);
+    res.json({
+      success: true,
+      message: "Labeled segment removed",
+      session,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
+// 9. GET /api/sessions/:id/export-dataset - Export ML dataset with aligned stroke labels
+const exportLabeledDataset = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { format = "csv", labeledOnly = "false" } = req.query;
+
+    const { session, records } = await sessionService.exportLabeledDataset(id, {
+      format,
+      labeledOnly: labeledOnly === "true",
+    });
+
+    const timestampStr = new Date().toISOString().replace(/[:.]/g, "-");
+
+    if (format === "csv") {
+      res.setHeader("Content-Type", "text/csv");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="ml_dataset_session_${session.sessionId}_${timestampStr}.csv"`
+      );
+
+      if (records.length === 0) {
+        return res.send("No records found\n");
+      }
+
+      const headers = [
+        "receivedAt",
+        "swimmerId",
+        "dataType",
+        "label",
+        "cadence",
+        "rpe",
+        "segmentId",
+        "seq",
+        "timestamp_ms",
+        "ax_g",
+        "ay_g",
+        "az_g",
+        "gx_dps",
+        "gy_dps",
+        "gz_dps",
+        "accel_magnitude_g",
+        "arrival_delta_ms",
+        "accel_symmetry_ratio",
+      ];
+      res.write(headers.join(",") + "\n");
+
+      records.forEach((r) => {
+        const d = r.data || {};
+        const row = [
+          r.receivedAt ? new Date(r.receivedAt).toISOString() : "",
+          r.swimmerId,
+          r.dataType,
+          `"${r.label || "unlabeled"}"`,
+          r.cadence ?? "",
+          r.rpe ?? "",
+          `"${r.segmentId || ""}"`,
+          d.seq ?? "",
+          d.timestamp_ms ?? "",
+          d.ax_g ?? (d.imu ? d.imu.ax : ""),
+          d.ay_g ?? (d.imu ? d.imu.ay : ""),
+          d.az_g ?? (d.imu ? d.imu.az : ""),
+          d.gx_dps ?? (d.imu ? d.imu.gx : ""),
+          d.gy_dps ?? (d.imu ? d.imu.gy : ""),
+          d.gz_dps ?? (d.imu ? d.imu.gz : ""),
+          d.accel_magnitude_g ?? "",
+          d.arrival_delta_ms ?? "",
+          d.accel_symmetry_ratio ?? "",
+        ];
+        res.write(row.join(",") + "\n");
+      });
+
+      return res.end();
+    }
+
+    // Default JSON
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="ml_dataset_session_${session.sessionId}_${timestampStr}.json"`
+    );
+    res.json({
+      success: true,
+      sessionId: session.sessionId,
+      swimmerId: session.swimmerId,
+      athleteName: session.athleteName,
+      labeledSegmentsCount: session.labeledSegments ? session.labeledSegments.length : 0,
+      totalSamples: records.length,
+      data: records,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
 module.exports = {
   startSession,
   stopSession,
@@ -147,4 +256,6 @@ module.exports = {
   getSessionById,
   deleteSession,
   addSegmentLabel,
+  deleteSegmentLabel,
+  exportLabeledDataset,
 };

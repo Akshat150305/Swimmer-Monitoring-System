@@ -1,8 +1,8 @@
 # Project State: Swimmer Monitoring System
 
-**Current Phase:** PHASE 4 — LABELED DATA COLLECTION MODE  
-**Last Updated:** November 24, 2026, 04:35 IST  
-**Git Commit:** Ready for phase-3 commit
+**Current Phase:** PHASE 5 — ML DATASET RESEARCH  
+**Last Updated:** November 24, 2026, 04:40 IST  
+**Git Commit:** Ready for phase-4 commit
 
 ---
 
@@ -15,8 +15,8 @@
 | **Phase 1** | Stabilization (Git, Build Fix, Modular UI, Replay Tool) | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 2** | Backend Ingestion Robustness + REST API | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 3** | Session Management (End-to-End) | **DONE-VERIFIED** | 2026-11-24 |
-| **Phase 4** | Labeled Data Collection Mode | **IN PROGRESS** | - |
-| **Phase 5** | ML Dataset Research | NOT STARTED | - |
+| **Phase 4** | Labeled Data Collection Mode | **DONE-VERIFIED** | 2026-11-24 |
+| **Phase 5** | ML Dataset Research | **IN PROGRESS** | - |
 | **Phase 6** | Data Preparation & Synthetic Generator | NOT STARTED | - |
 | **Phase 7** | ML Models (Handcrafted Baseline + Deep Model) | NOT STARTED | - |
 | **Phase 8** | Real-Time Inference Service | NOT STARTED | - |
@@ -227,15 +227,45 @@
 
 ---
 
+### Phase 4: Labeled Data Collection Mode
+- **What was done:**
+  1. Extended `backend/src/services/sessionService.js` and `sessionController.js` with:
+     - `deleteSegmentLabel`: `DELETE /api/sessions/:id/labels/:labelId` to manage labeled intervals.
+     - `exportLabeledDataset`: `GET /api/sessions/:id/export-dataset` aligning time series with labeled segments (`label`, `cadence`, `rpe`, `segmentId`) in CSV or JSON format with optional `labeledOnly` filtering.
+  2. Mounted dataset export and label deletion routes in `backend/src/routes/sessionRoutes.js`.
+  3. Built `frontend/src/components/TimelineAnnotator.tsx` component:
+     - Visual timeline bar displaying coverage and color-coded segments by stroke style (freestyle, breaststroke, backstroke, butterfly, kickboard, rest).
+     - Live interval button tagger for real-time pool-side ground truth annotation.
+     - Post-session time-offset interval creator.
+     - Direct one-click download button for formatted ML CSV datasets.
+  4. Integrated `TimelineAnnotator` into `frontend/src/pages/SessionHistory.tsx` workout detail drawer.
+  5. Added `backend/test/datasetExport.test.js` verifying timestamp alignment and filtering against labeled intervals (31 tests passing across backend).
+- **Files Created / Modified:**
+  - `backend/src/services/sessionService.js`
+  - `backend/src/controllers/sessionController.js`
+  - `backend/src/routes/sessionRoutes.js`
+  - `backend/test/datasetExport.test.js`
+  - `frontend/src/services/api.ts`
+  - `frontend/src/components/TimelineAnnotator.tsx`
+  - `frontend/src/pages/SessionHistory.tsx`
+- **Commands Run & Exact Results:**
+  - `cd backend; npm test` -> Exited code 0 (31 tests passed in 1526ms).
+  - `cd frontend; npm run build` -> Exited code 0 (built in 837ms).
+- **Known Issues:** None.
+- **Decisions & Reasons:**
+  - Exported ML datasets retain raw sensor axes and timestamps alongside ground truth labels, ensuring zero information loss for windowing and feature extraction in Phase 6.
+
+---
+
 ## 4. Open Blockers
 - **None.**
 
 ---
 
 ## 5. NEXT ACTION
-- Commit Phase 3: `phase-3: end-to-end session management, live recording, and history ui`.
-- Begin **Phase 4: Labeled Data Collection Mode**:
-  - Build labeled timeline tool in frontend or dedicated page/modal to mark time segments with ground truth (freestyle, breaststroke, backstroke, butterfly, kickboard, rest) with cadence/RPE.
-  - Implement segment label persistence (`POST /api/sessions/:id/labels`).
-  - Implement raw dataset export protocol (`/api/swimmers/:id/export?sessionId=...&labeledOnly=true`).
-  - Verify and commit `phase-4`.
+- Commit Phase 4: `phase-4: labeled data collection mode and timeline annotator`.
+- Begin **Phase 5: ML Dataset Research**:
+  - Research open-access swimming IMU datasets (e.g. Swim-IMU, Swimming-IMU-9DOF, Kaggle, UCI, or literature).
+  - Produce comprehensive analysis in `docs/DATASET_RESEARCH.md`.
+  - Define window sizes, sampling frequency requirements (50 Hz), sensor placements (wrist/arm), stroke classes, and data preparation pipeline for Phase 6.
+  - Verify and commit `phase-5`.

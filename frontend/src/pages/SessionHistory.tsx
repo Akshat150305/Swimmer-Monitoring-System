@@ -14,9 +14,9 @@ import {
   Plus,
   AlertCircle,
   X,
-  Tag,
 } from "lucide-react";
 import { SectionHeading } from "../components/SectionHeading";
+import { TimelineAnnotator } from "../components/TimelineAnnotator";
 import { api } from "../services/api";
 import type { SessionRecord } from "../types/session";
 
@@ -616,32 +616,15 @@ export function SessionHistory() {
               )}
             </div>
 
-            {/* Labeled Segments (Phase 4 Integration Preview) */}
-            <div className="mt-4 rounded-xl border border-slate-200 p-4 space-y-2 text-xs">
-              <div className="flex items-center justify-between">
-                <h4 className="font-semibold text-slate-800 flex items-center gap-1.5">
-                  <Tag size={13} className="text-[#087F8C]" /> Labeled Segments ({selectedSession.labeledSegments?.length || 0})
-                </h4>
-              </div>
-              {selectedSession.labeledSegments && selectedSession.labeledSegments.length > 0 ? (
-                <div className="space-y-1.5 mt-2">
-                  {selectedSession.labeledSegments.map((seg) => (
-                    <div key={seg.id} className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-slate-700">
-                      <div>
-                        <span className="font-bold uppercase tracking-wider text-teal-700 text-[10px] mr-2">
-                          {seg.stroke}
-                        </span>
-                        <span>{new Date(seg.startTime).toLocaleTimeString()} - {new Date(seg.endTime).toLocaleTimeString()}</span>
-                      </div>
-                      <span className="text-slate-400 text-[11px]">{seg.notes || "No notes"}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-slate-400 text-[11px]">
-                  No labeled intervals defined for this session. (Available in Phase 4 Labeled Data Collection Mode).
-                </p>
-              )}
+            {/* Labeled Segments & Timeline Annotator (Phase 4 Ground Truth Collection) */}
+            <div className="mt-4">
+              <TimelineAnnotator
+                session={selectedSession}
+                onUpdate={(updated) => {
+                  setSelectedSession(updated);
+                  loadData();
+                }}
+              />
             </div>
 
             {/* Actions Bar */}

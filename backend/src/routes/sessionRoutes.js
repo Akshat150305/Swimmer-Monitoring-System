@@ -7,6 +7,8 @@ const {
   getSessionById,
   deleteSession,
   addSegmentLabel,
+  deleteSegmentLabel,
+  exportLabeledDataset,
 } = require("../controllers/sessionController");
 
 const router = express.Router();
@@ -18,5 +20,7 @@ router.get("/:id", getSessionById);
 router.post("/:id/stop", stopSession);
 router.delete("/:id", deleteSession);
 router.post("/:id/labels", addSegmentLabel);
+router.delete("/:id/labels/:labelId", deleteSegmentLabel);
+router.get("/:id/export-dataset", exportLabeledDataset);
 
 module.exports = router;
