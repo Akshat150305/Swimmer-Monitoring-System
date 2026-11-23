@@ -1,8 +1,8 @@
 # Project State: Swimmer Monitoring System
 
-**Current Phase:** PHASE 5 — ML DATASET RESEARCH  
-**Last Updated:** November 24, 2026, 04:40 IST  
-**Git Commit:** Ready for phase-4 commit
+**Current Phase:** PHASE 6 — ML DATA PREPARATION & SYNTHETIC GENERATOR  
+**Last Updated:** November 24, 2026, 04:45 IST  
+**Git Commit:** Ready for phase-5 commit
 
 ---
 
@@ -16,8 +16,8 @@
 | **Phase 2** | Backend Ingestion Robustness + REST API | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 3** | Session Management (End-to-End) | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 4** | Labeled Data Collection Mode | **DONE-VERIFIED** | 2026-11-24 |
-| **Phase 5** | ML Dataset Research | **IN PROGRESS** | - |
-| **Phase 6** | Data Preparation & Synthetic Generator | NOT STARTED | - |
+| **Phase 5** | ML Dataset Research | **DONE-VERIFIED** | 2026-11-24 |
+| **Phase 6** | Data Preparation & Synthetic Generator | **IN PROGRESS** | - |
 | **Phase 7** | ML Models (Handcrafted Baseline + Deep Model) | NOT STARTED | - |
 | **Phase 8** | Real-Time Inference Service | NOT STARTED | - |
 | **Phase 9** | Stroke Events, Stroke Rate, Turns, Laps, Distance | NOT STARTED | - |
@@ -257,15 +257,35 @@
 
 ---
 
+### Phase 5: ML Dataset Research
+- **What was done:**
+  1. Surveyed open-access swimming IMU datasets (Swim-IMU Benchmark, Kaggle Swimming Stroke IMU, OpenWearable Swimming Kinematics).
+  2. Documented stroke biomechanical frequencies (0.4–1.8 Hz / 24–108 SPM), alternating vs synchronous arm symmetry signatures, and critical sensor channels ($a_x$ longitudinal, $a_y$ lateral, $a_z$ dorsal/palmar, $g_z$ arm roll).
+  3. Formulated hardware alignment specification: 50 Hz sampling rate ($\Delta t = 20$ ms), unit standardization, and 4th-order Butterworth low-pass filter at 5 Hz ($f_c = 5$ Hz) to eliminate high-frequency splash transients without attenuating stroke kinematics.
+  4. Defined window segmentation parameters: 128 samples ($2.56$ s) with 50% overlap (64 samples, $1.28$ s) for training and 25-sample stride ($0.5$ s) for real-time inference.
+  5. Established 42-dimensional handcrafted feature set (time domain, spectral FFT, and bilateral cross-correlation) and target class ontology (freestyle, breaststroke, backstroke, butterfly, rest, turn).
+  6. Enforced Rule 11 data leakage safeguards: group-based session/participant splitting (`LeaveOneGroupOut` / `GroupKFold`), strictly forbidding random cross-validation on overlapping windows.
+  7. Authored comprehensive specification in `docs/DATASET_RESEARCH.md`.
+- **Files Created:**
+  - `docs/DATASET_RESEARCH.md`
+- **Commands Run & Exact Results:**
+  - Document authoring and verification against hardware contracts.
+- **Known Issues:** None.
+- **Decisions & Reasons:**
+  - Selected 128-sample window ($2.56$ s at 50 Hz) to guarantee $\ge 1.5$ full stroke cycles across even the slowest stroke cadences (breaststroke at 24 SPM $\approx 2.5$ s period).
+
+---
+
 ## 4. Open Blockers
 - **None.**
 
 ---
 
 ## 5. NEXT ACTION
-- Commit Phase 4: `phase-4: labeled data collection mode and timeline annotator`.
-- Begin **Phase 5: ML Dataset Research**:
-  - Research open-access swimming IMU datasets (e.g. Swim-IMU, Swimming-IMU-9DOF, Kaggle, UCI, or literature).
-  - Produce comprehensive analysis in `docs/DATASET_RESEARCH.md`.
-  - Define window sizes, sampling frequency requirements (50 Hz), sensor placements (wrist/arm), stroke classes, and data preparation pipeline for Phase 6.
-  - Verify and commit `phase-5`.
+- Commit Phase 5: `phase-5: ml dataset research and feature extraction specification`.
+- Begin **Phase 6: Data Preparation & Synthetic Generator**:
+  - Set up Python ML environment in `ml/` (with `requirements.txt`).
+  - Implement biomechanically grounded synthetic IMU generator (`ml/src/synthetic_generator.py`) modeling 4 strokes, rest, and turns with variable cadences, noise, and bilateral coordination.
+  - Implement preprocessing & sliding window pipeline (`ml/src/preprocessing.py`) with Butterworth filtering.
+  - Implement anti-leakage session-wise splitting (`ml/src/dataset.py`).
+  - Verify and commit `phase-6`.
