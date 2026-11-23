@@ -409,6 +409,51 @@ The Swimmer Monitoring System provides a real-time WebSocket interface (via Sock
 - **`DELETE /api/sessions/:id`**
   - **Description:** Deletes a session record.
 
+- **`POST /api/sessions/:id/ai-analysis`**
+  - **Description:** Generates structured biomechanical coaching commentary from verified session metrics using Gemini 2.0 Flash (or the offline sports analytics engine if no key is configured). Strictly prevents metric hallucination per Rule 10.
+  - **Body Schema (optional JSON):**
+    ```json
+    {
+      "force": false
+    }
+    ```
+  - **Response `200 OK`:**
+    ```json
+    {
+      "success": true,
+      "cached": false,
+      "analysis": {
+        "executiveSummary": "Completed a 400m freestyle session over 4m 30s...",
+        "biomechanicalAssessment": {
+          "pacingAndCadence": "Optimal aerobic race-pace cadence of 36.4 SPM...",
+          "strokeEfficiency": "Strong velocity output of 1.48 m/s indicates efficient propulsive impulse...",
+          "bilateralSymmetryAnalysis": "Exceptional bilateral arm symmetry (94%)..."
+        },
+        "strengths": [
+          "Maintained consistent rhythm with 36.4 SPM throughout the session.",
+          "Bilateral coordination scored 94%, demonstrating balanced limb propulsion."
+        ],
+        "areasForImprovement": [
+          "Optimize breakout streamline duration following turn candidates...",
+          "Focus on maintaining catch depth during the final third..."
+        ],
+        "recommendedDrills": [
+          {
+            "drillName": "Catch-Up Drill with Thumb Drag",
+            "purpose": "Refines high-elbow recovery and reinforces balanced bilateral glide.",
+            "recommendedSets": "4 x 50m with 15s rest"
+          }
+        ],
+        "energySystemFocus": "Aerobic Base",
+        "provider": "google-gemini-2.0-flash",
+        "generatedAt": "2026-11-24T05:00:00.000Z"
+      }
+    }
+    ```
+
+- **`GET /api/sessions/:id/ai-analysis`**
+  - **Description:** Retrieves previously generated and cached AI analysis for a workout.
+
 ---
 
 ## 2. WebSocket Events (Socket.IO)

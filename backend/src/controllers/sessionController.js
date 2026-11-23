@@ -248,6 +248,51 @@ const exportLabeledDataset = async (req, res) => {
   }
 };
 
+// 10. POST /api/sessions/:id/ai-analysis - Generate or retrieve AI performance analysis
+const generateSessionAIAnalysis = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { force = false } = req.body || {};
+    const geminiService = require("../services/geminiService");
+
+    const result = await geminiService.analyzeSession(id, force);
+
+    res.json({
+      success: true,
+      cached: result.cached,
+      analysis: result.analysis,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
+// 11. GET /api/sessions/:id/ai-analysis - Get cached AI performance analysis
+const getSessionAIAnalysis = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const session = await sessionService.getSessionById(id);
+
+    if (!session) {
+      return res.status(404).json({ success: false, error: "Session not found" });
+    }
+
+    if (!session.aiAnalysis || !session.aiAnalysis.executiveSummary) {
+      return res.status(404).json({
+        success: false,
+        error: "AI analysis has not been generated for this session yet. Call POST /api/sessions/:id/ai-analysis to generate.",
+      });
+    }
+
+    res.json({
+      success: true,
+      analysis: session.aiAnalysis,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
 module.exports = {
   startSession,
   stopSession,
@@ -258,4 +303,6 @@ module.exports = {
   addSegmentLabel,
   deleteSegmentLabel,
   exportLabeledDataset,
+  generateSessionAIAnalysis,
+  getSessionAIAnalysis,
 };

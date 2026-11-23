@@ -101,6 +101,28 @@ const sessionSchema = new mongoose.Schema(
       qualityScore: { type: Number, default: 100 },
     },
 
+    // AI Performance Analysis (Phase 11 integration)
+    aiAnalysis: {
+      executiveSummary: { type: String },
+      biomechanicalAssessment: {
+        pacingAndCadence: { type: String },
+        strokeEfficiency: { type: String },
+        bilateralSymmetryAnalysis: { type: String },
+      },
+      strengths: [{ type: String }],
+      areasForImprovement: [{ type: String }],
+      recommendedDrills: [
+        {
+          drillName: { type: String },
+          purpose: { type: String },
+          recommendedSets: { type: String },
+        },
+      ],
+      energySystemFocus: { type: String },
+      provider: { type: String },
+      generatedAt: { type: Date },
+    },
+
     // Labeled segments for ML collection mode (Phase 4 integration)
     labeledSegments: [
       {

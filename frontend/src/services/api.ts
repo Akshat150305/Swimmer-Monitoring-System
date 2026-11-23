@@ -106,6 +106,21 @@ export const api = {
     return res.data;
   },
 
+  async getSessionAIAnalysis(sessionId: string) {
+    const res = await apiClient.get<{ success: boolean; analysis: import("../types/session").AIAnalysisResult }>(
+      `/api/sessions/${sessionId}/ai-analysis`
+    );
+    return res.data;
+  },
+
+  async generateSessionAIAnalysis(sessionId: string, force: boolean = false) {
+    const res = await apiClient.post<{ success: boolean; cached: boolean; analysis: import("../types/session").AIAnalysisResult }>(
+      `/api/sessions/${sessionId}/ai-analysis`,
+      { force }
+    );
+    return res.data;
+  },
+
   getDatasetExportUrl(sessionId: string, format: "csv" | "json" = "csv", labeledOnly: boolean = true) {
     return `${API_BASE_URL}/api/sessions/${sessionId}/export-dataset?format=${format}&labeledOnly=${labeledOnly}`;
   },

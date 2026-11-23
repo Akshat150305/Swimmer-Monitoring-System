@@ -23,6 +23,25 @@ export interface LabeledSegment {
   notes?: string;
 }
 
+export interface AIAnalysisResult {
+  executiveSummary: string;
+  biomechanicalAssessment: {
+    pacingAndCadence: string;
+    strokeEfficiency: string;
+    bilateralSymmetryAnalysis: string;
+  };
+  strengths: string[];
+  areasForImprovement: string[];
+  recommendedDrills: {
+    drillName: string;
+    purpose: string;
+    recommendedSets: string;
+  }[];
+  energySystemFocus: "Aerobic Base" | "Lactate Threshold" | "Anaerobic Power" | "Speed & Neuromuscular" | "Recovery";
+  provider: string;
+  generatedAt: string;
+}
+
 export interface SessionRecord {
   _id?: string;
   sessionId: string;
@@ -42,4 +61,5 @@ export interface SessionRecord {
   notes?: string;
   metrics?: SessionMetrics;
   labeledSegments?: LabeledSegment[];
+  aiAnalysis?: AIAnalysisResult;
 }

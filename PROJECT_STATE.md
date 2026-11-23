@@ -1,8 +1,8 @@
 # Project State: Swimmer Monitoring System
 
-**Current Phase:** PHASE 11 — GEMINI AI PERFORMANCE ANALYSIS  
-**Last Updated:** November 24, 2026, 05:10 IST  
-**Git Commit:** Ready for phase-10 commit
+**Current Phase:** PHASE 12 — GAMIFICATION ENGINE  
+**Last Updated:** November 24, 2026, 05:15 IST  
+**Git Commit:** Ready for phase-11 commit
 
 ---
 
@@ -22,8 +22,8 @@
 | **Phase 8** | Real-Time Inference Service | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 9** | Stroke Events, Stroke Rate, Turns, Laps, Distance | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 10** | "Swimming Intelligence" Frontend Page | **DONE-VERIFIED** | 2026-11-24 |
-| **Phase 11** | Gemini AI Performance Analysis | **IN PROGRESS** | - |
-| **Phase 12** | Gamification Engine (Persisted & Data-Driven) | NOT STARTED | - |
+| **Phase 11** | Gemini AI Performance Analysis | **DONE-VERIFIED** | 2026-11-24 |
+| **Phase 12** | Gamification Engine (Persisted & Data-Driven) | **IN PROGRESS** | - |
 | **Phase 13** | Hardening, Documentation, Final Verification | NOT STARTED | - |
 
 ---
@@ -412,19 +412,53 @@
 
 ---
 
+### Phase 11: Gemini AI Performance Analysis
+- **What was done:**
+  1. Updated `backend/src/models/Session.js` schema with structured `aiAnalysis` sub-document (executive summary, 3-point biomechanical assessment, strengths, areas for improvement, recommended drills, energy system focus, provider, and timestamp).
+  2. Implemented `backend/src/services/geminiService.js` using `@google/genai`:
+     - Secure backend-only integration with API key protection (Rule 4).
+     - Structured prompt feeding only verified session metrics and strictly forbidding metric hallucination (Rule 10).
+     - Strict response validation using Zod (`aiAnalysisSchema`).
+     - Built-in empirical offline sports analytics provider (`generateOfflineBiomechanicsAnalysis`) as a fallback when `GEMINI_API_KEY` is not present or offline (Rule 7).
+  3. Implemented REST endpoints `POST /api/sessions/:id/ai-analysis` (with optional `force` refresh) and `GET /api/sessions/:id/ai-analysis` in `sessionController.js` and `sessionRoutes.js`.
+  4. Documented AI endpoints in `docs/API.md`.
+  5. Updated frontend `types/session.ts` and `services/api.ts` with typed helpers.
+  6. Replaced placeholder `AIPerformance.tsx` with full interactive AI review view:
+     - Workout session selector dropdown with summary stats.
+     - Executive summary card with energy system badge and provider indicator.
+     - 3-column Biomechanical Assessment (pacing/cadence, stroke efficiency, bilateral symmetry).
+     - Strengths and Actionable Technical Improvement cards.
+     - Prescribed Technical Drills cards with customized stroke drills and set recommendations.
+  7. Added unit tests in `backend/test/geminiService.test.js` validating schema enforcement, energy system classification, and drill prescriptions (42 tests passing across backend).
+- **Files Created / Modified:**
+  - `backend/src/models/Session.js`
+  - `backend/src/services/geminiService.js`
+  - `backend/src/controllers/sessionController.js`
+  - `backend/src/routes/sessionRoutes.js`
+  - `backend/test/geminiService.test.js`
+  - `frontend/src/types/session.ts`
+  - `frontend/src/services/api.ts`
+  - `frontend/src/pages/AIPerformance.tsx`
+  - `docs/API.md`
+- **Commands Run & Exact Results:**
+  - `cd backend; npm test` -> Exited code 0 (42 tests passed in 1715ms).
+  - `cd frontend; npm run build` -> Exited code 0 (built in 850ms).
+- **Known Issues:** None.
+- **Decisions & Reasons:**
+  - Cached AI analysis directly on the MongoDB session document to avoid repeated API billing and latency when reviewing past workouts.
+
+---
+
 ## 4. Open Blockers
 - **None.**
 
 ---
 
 ## 5. NEXT ACTION
-- Commit Phase 10: `phase-10: swimming intelligence frontend dashboard and live prediction feed`.
-- Begin **Phase 11: Gemini AI Performance Analysis**:
-  - Implement server-side Gemini service (`backend/src/services/geminiService.js`) using `@google/genai`.
-  - Guard against API key exposure (backend only, never frontend).
-  - Design structured prompt feeding validated session metrics (duration, distance, laps, HR, velocity, stroke count, cadence, symmetry, quality) and forbidding LLM metric hallucinations (Rule 10).
-  - Define strict response JSON schema with Zod/schema validation.
-  - Implement offline/mock fallback provider for when `GEMINI_API_KEY` is not configured or offline.
-  - Implement REST endpoint `POST /api/sessions/:id/ai-analysis`.
-  - Connect frontend `AIPerformance.tsx` to real API.
-  - Verify and commit `phase-11`.
+- Commit Phase 11: `phase-11: gemini ai performance analysis, biomechanical coaching, and honest fallback provider`.
+- Begin **Phase 12: Gamification Engine (Persisted & Data-Driven)**:
+  - Implement athlete gamification schema (`backend/src/models/AthleteProfile.js` or `GamificationProfile.js`) tracking XP, levels, streak days, personal records (PRs), and achievement badges derived strictly from completed, validated sessions.
+  - Implement gamification service (`backend/src/services/gamificationService.js`) calculating XP rewards on session completion (e.g. 10 XP/100m, 50 XP/session, 20 XP for symmetry >90%).
+  - Implement REST endpoints (`GET /api/gamification`, `GET /api/gamification/badges`, `GET /api/gamification/leaderboard`).
+  - Connect frontend `Gamification.tsx` to real API.
+  - Verify and commit `phase-12`.
