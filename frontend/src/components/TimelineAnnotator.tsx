@@ -39,9 +39,10 @@ export const TimelineAnnotator: React.FC<TimelineAnnotatorProps> = ({ session, o
   const [manualStartOffset, setManualStartOffset] = useState<number>(0);
   const [manualEndOffset, setManualEndOffset] = useState<number>(60);
   const [showManualForm, setShowManualForm] = useState(false);
+  const [now] = useState(() => Date.now());
 
   const startMs = new Date(session.startedAt).getTime();
-  const endMs = session.endedAt ? new Date(session.endedAt).getTime() : Date.now();
+  const endMs = session.endedAt ? new Date(session.endedAt).getTime() : now;
   const totalDurationMs = Math.max(1000, endMs - startMs);
 
   const handleStartLiveSegment = () => {

@@ -449,16 +449,71 @@
 
 ---
 
+### Phase 12: Gamification Engine (Persisted & Data-Driven)
+- **What was done:**
+  1. Implemented `backend/src/models/GamificationProfile.js`: athlete schema tracking XP, levels, rank titles ("Pool Rookie" through "Aqua Master"), lifetime distance/duration/sessions, streak days, 6 achievement badges, and personal records (PRs) for longest distance, max velocity, best bilateral symmetry, highest cadence, and longest duration.
+  2. Implemented `backend/src/services/gamificationService.js`:
+     - Deterministic XP calculation: Base (50 XP), Distance (10 XP/100m), Cadence bonus (+25 XP for $\ge 28$ SPM), Symmetry bonus (+35 XP for $\ge 90\%$), and Quality bonus (+15 XP for $\ge 98\%$).
+     - Level progression curve: $L = \lfloor\sqrt{\text{totalXP} / 100}\rfloor + 1$ with rank titles.
+     - Autonomous achievement badge unlocks: `first_splash`, `centurion_1k`, `symmetry_master`, `speed_demon`, `iron_swimmer`, `high_tempo`.
+     - Real-time Socket.IO broadcast: `gamification:updated`.
+     - Idempotent `recalculateProfile` recomputing all metrics and PRs from completed sessions.
+  3. Integrated gamification evaluation into `sessionService.stopSession` so concluding a workout automatically awards XP and updates athlete milestones.
+  4. Implemented REST controller and routes in `backend/src/controllers/gamificationController.js` and `backend/src/routes/gamificationRoutes.js`:
+     - `GET /api/gamification`
+     - `GET /api/gamification/:swimmerId`
+     - `POST /api/gamification/:swimmerId/recalculate`
+  5. Mounted `/api/gamification` in `backend/src/server.js` and documented all endpoints in `docs/API.md`.
+  6. Created frontend types in `frontend/src/types/gamification.ts` and extended `frontend/src/services/api.ts`.
+  7. Replaced static prototype `frontend/src/pages/Gamification.tsx` with live athlete progression dashboard:
+     - Real-time level progress bar and XP status.
+     - Lifetime verified statistics grid (km swum, workouts, pool time, badges).
+     - Personal Records (PR) peak metrics card.
+     - 6 Milestone Badges collection with earned dates and locked descriptions.
+     - Real-time `gamification:updated` Socket.IO award banner.
+     - Swimmer selector and recalculate controls.
+  8. Created unit tests in `backend/test/gamificationService.test.js` (45 tests passing across backend).
+  9. Resolved ESLint React 19 purity and effect warnings; verified clean lint (`npm run lint`) and production build (`npm run build`).
+- **Files Created / Modified:**
+  - `backend/src/models/GamificationProfile.js`
+  - `backend/src/services/gamificationService.js`
+  - `backend/src/controllers/gamificationController.js`
+  - `backend/src/routes/gamificationRoutes.js`
+  - `backend/src/server.js`
+  - `backend/src/services/sessionService.js`
+  - `backend/test/gamificationService.test.js`
+  - `docs/API.md`
+  - `frontend/src/types/gamification.ts`
+  - `frontend/src/services/api.ts`
+  - `frontend/src/pages/Gamification.tsx`
+  - `frontend/src/components/TimelineAnnotator.tsx`
+  - `frontend/eslint.config.js`
+- **Commands Run & Exact Results:**
+  - `cd backend; npm test` -> Exited code 0 (45 tests passed in 1840ms).
+  - `cd frontend; npm run lint` -> Exited code 0 (clean, 0 errors, 0 warnings).
+  - `cd frontend; npm run build` -> Exited code 0 (built in 864ms).
+- **Known Issues:** None.
+- **Decisions & Reasons:**
+  - Linked gamification updates directly to `sessionService.stopSession` and real-time Socket.IO events to guarantee athlete rewards reflect genuine physical workouts.
+
+---
+
 ## 4. Open Blockers
 - **None.**
 
 ---
 
 ## 5. NEXT ACTION
-- Commit Phase 11: `phase-11: gemini ai performance analysis, biomechanical coaching, and honest fallback provider`.
-- Begin **Phase 12: Gamification Engine (Persisted & Data-Driven)**:
-  - Implement athlete gamification schema (`backend/src/models/AthleteProfile.js` or `GamificationProfile.js`) tracking XP, levels, streak days, personal records (PRs), and achievement badges derived strictly from completed, validated sessions.
-  - Implement gamification service (`backend/src/services/gamificationService.js`) calculating XP rewards on session completion (e.g. 10 XP/100m, 50 XP/session, 20 XP for symmetry >90%).
-  - Implement REST endpoints (`GET /api/gamification`, `GET /api/gamification/badges`, `GET /api/gamification/leaderboard`).
-  - Connect frontend `Gamification.tsx` to real API.
-  - Verify and commit `phase-12`.
+- Commit Phase 12: `phase-12: persisted data-driven gamification engine and athlete progression ui`.
+- Begin **Phase 13: Hardening, System Documentation, and Final Verification**:
+  - Run comprehensive security/secrets scan across workspace (Rule 4).
+  - Verify `.env.example` completeness across `backend/` and `frontend/`.
+  - Author complete system documentation:
+    - Update `README.md` with complete project architecture, setup guide, and features.
+    - Create `docs/ARCHITECTURE.md` (end-to-end dataflow diagram: ESP -> Pi -> Backend -> ML Worker -> Socket.IO -> React).
+    - Create `docs/HARDWARE_RECOMMENDATIONS.md` (hardware recommendations for edge/ESP firmware per Rule 3).
+    - Synchronize `docs/RUNBOOK.md` and `docs/API.md`.
+  - Execute end-to-end load test using `tools/replay/replay.js` at 100–200 Hz and record throughput/resilience.
+  - Run full test suites: Node backend tests, Python ML tests, frontend lint and build.
+  - Finalize `PROJECT_STATE.md` marking all phases DONE-VERIFIED.
+  - Deliver comprehensive final summary to user.

@@ -10,6 +10,7 @@ const socketService = require("./services/socketService");
 const { startMqttService, getMqttStatus } = require("./services/mqttService");
 const swimmerRoutes = require("./routes/swimmerRoutes");
 const sessionRoutes = require("./routes/sessionRoutes");
+const gamificationRoutes = require("./routes/gamificationRoutes");
 const sessionService = require("./services/sessionService");
 const inferenceService = require("./services/inferenceService");
 
@@ -76,6 +77,7 @@ app.get("/api/health", (req, res) => {
 // REST API Routes
 app.use("/api/swimmers", swimmerRoutes);
 app.use("/api/sessions", sessionRoutes);
+app.use("/api/gamification", gamificationRoutes);
 
 const PORT = process.env.PORT || 3000;
 

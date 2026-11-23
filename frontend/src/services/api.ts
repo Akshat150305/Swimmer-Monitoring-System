@@ -1,5 +1,6 @@
 import axios from "axios";
 import type { SessionRecord } from "../types/session";
+import type { GamificationProfileData } from "../types/gamification";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
@@ -131,5 +132,20 @@ export const api = {
       url += `&sessionId=${encodeURIComponent(sessionId)}`;
     }
     return url;
+  },
+
+  // Gamification Endpoints
+  async getGamificationProfile(swimmerId: number = 2) {
+    const res = await apiClient.get<{ success: boolean; profile: GamificationProfileData }>(
+      `/api/gamification/${swimmerId}`
+    );
+    return res.data;
+  },
+
+  async recalculateGamification(swimmerId: number = 2) {
+    const res = await apiClient.post<{ success: boolean; message: string; profile: GamificationProfileData }>(
+      `/api/gamification/${swimmerId}/recalculate`
+    );
+    return res.data;
   },
 };

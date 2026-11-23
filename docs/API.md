@@ -545,3 +545,70 @@ Clients connect to `http://localhost:3000`.
     };
   }
   ```
+
+#### `gamification:updated` (Additive Contract)
+- **Trigger:** Broadcast when session completion awards XP, recalculates athlete levels, or unlocks achievement badges.
+- **Payload Schema:**
+  ```typescript
+  interface GamificationUpdateBroadcast {
+    swimmerId: 1 | 2;
+    earnedXP: number;
+    profile: GamificationProfileData;
+    newBadges: Array<{
+      badgeId: string;
+      name: string;
+      description: string;
+      icon: string;
+    }>;
+  }
+  ```
+
+---
+
+## 3. Gamification & Athlete Progression Endpoints
+
+### 3.1 List All Gamification Profiles
+- **`GET /api/gamification`**
+  - **Description:** Returns athlete progression profiles across registered swimmers.
+  - **Response `200 OK`:**
+    ```json
+    {
+      "success": true,
+      "count": 1,
+      "profiles": [
+        {
+          "swimmerId": 2,
+          "athleteName": "Athlete 2",
+          "rankTitle": "Pool Rookie",
+          "level": 1,
+          "totalXP": 150,
+          "currentLevelXP": 50,
+          "nextLevelXP": 300,
+          "totalDistanceMeters": 600,
+          "totalDurationSeconds": 480,
+          "totalSessions": 2,
+          "badges": [],
+          "personalRecords": {
+            "longestDistanceMeters": 400,
+            "maxVelocityMs": 1.45,
+            "bestSymmetryScore": 92.4,
+            "highestCadenceSPM": 36,
+            "longestDurationSeconds": 300
+          }
+        }
+      ]
+    }
+    ```
+
+### 3.2 Get Specific Athlete Profile
+- **`GET /api/gamification/:swimmerId`**
+  - **Description:** Returns level, total XP, next level threshold, PRs, and unlocked badges for a given swimmer.
+  - **Path Parameters:**
+    - `swimmerId`: `1` or `2`
+
+### 3.3 Recalculate Athlete Progression
+- **`POST /api/gamification/:swimmerId/recalculate`**
+  - **Description:** Idempotently recalculates XP, level progression, badges, and personal records from all historical completed sessions in MongoDB.
+  - **Path Parameters:**
+    - `swimmerId`: `1` or `2`
+

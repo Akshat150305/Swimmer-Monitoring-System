@@ -3,6 +3,7 @@ const Session = require("../models/Session");
 const SwimmerData = require("../models/SwimmerData");
 const socketService = require("./socketService");
 const qualityTracker = require("./qualityTracker");
+const gamificationService = require("./gamificationService");
 
 class SessionService {
   constructor() {
@@ -122,6 +123,13 @@ class SessionService {
 
     const result = session.toObject();
     socketService.broadcast("session:stopped", result);
+
+    // Asynchronously evaluate gamification and award XP/badges
+    try {
+      await gamificationService.evaluateSession(session);
+    } catch (gamifyErr) {
+      console.error("[SESSION] Error evaluating gamification for stopped session:", gamifyErr.message);
+    }
 
     return result;
   }
