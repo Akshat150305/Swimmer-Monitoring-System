@@ -311,10 +311,30 @@ const exportTelemetry = async (req, res) => {
   }
 };
 
+// 6. GET /api/swimmers/:id/prediction - Live ML stroke prediction and inference status
+const getSwimmerPrediction = (req, res) => {
+  try {
+    const swimmerId = Number(req.params.id);
+    const inferenceService = require("../services/inferenceService");
+    const prediction = inferenceService.getPrediction(swimmerId);
+    const status = inferenceService.getStatus();
+
+    res.json({
+      success: true,
+      swimmerId,
+      prediction,
+      inferenceStatus: status,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
 module.exports = {
   getSwimmers,
   getLatestTelemetry,
   getTelemetryHistory,
   getQuality,
   exportTelemetry,
+  getSwimmerPrediction,
 };

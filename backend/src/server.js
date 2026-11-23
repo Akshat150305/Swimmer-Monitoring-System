@@ -11,6 +11,7 @@ const { startMqttService, getMqttStatus } = require("./services/mqttService");
 const swimmerRoutes = require("./routes/swimmerRoutes");
 const sessionRoutes = require("./routes/sessionRoutes");
 const sessionService = require("./services/sessionService");
+const inferenceService = require("./services/inferenceService");
 
 const DB_STATES = {
   0: "disconnected",
@@ -86,6 +87,7 @@ const startServer = async () => {
     server.listen(PORT, "0.0.0.0", () => {
       console.log(`Backend running on port ${PORT}`);
       startMqttService(io);
+      inferenceService.start();
     });
   } catch (error) {
     console.error("Server startup failed:", error);

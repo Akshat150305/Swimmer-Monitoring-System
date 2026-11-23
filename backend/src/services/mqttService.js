@@ -4,6 +4,7 @@ const telemetryBatcher = require("./telemetryBatcher");
 const qualityTracker = require("./qualityTracker");
 const socketService = require("./socketService");
 const sessionService = require("./sessionService");
+const inferenceService = require("./inferenceService");
 
 const TOPICS = [
   "swimmer/1/data",
@@ -93,6 +94,9 @@ const startMqttService = (io = null) => {
 
       // 3. Record in Quality Tracker
       qualityTracker.recordPacket(event);
+
+      // 4. Feed into Real-Time ML Inference Engine
+      inferenceService.processSample(swimmerId, dataType, data);
 
       // 4. Enqueue into high-throughput database batcher
       const deviceTimestamp = data.timestamp ?? data.timestamp_ms ?? null;

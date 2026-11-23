@@ -252,7 +252,44 @@ The Swimmer Monitoring System provides a real-time WebSocket interface (via Sock
 
 ---
 
-### 1.8 Session Management
+### 1.8 Real-Time ML Stroke Prediction
+- **`GET /api/swimmers/:id/prediction`**
+  - **Description:** Returns the latest real-time stroke prediction, model confidence, estimated cadence (SPM), and inference buffer diagnostics.
+  - **Path Parameters:**
+    - `id`: `1` or `2`
+  - **Response `200 OK` (Swimmer 2):**
+    ```json
+    {
+      "success": true,
+      "swimmerId": 2,
+      "prediction": {
+        "swimmerId": 2,
+        "stroke": "freestyle",
+        "rawStroke": "freestyle",
+        "confidence": 0.985,
+        "strokeRate": 36.2,
+        "model": "prototype-random-forest-v1",
+        "backend": "onnx",
+        "timestamp": "2026-11-24T04:45:10.125Z"
+      },
+      "inferenceStatus": {
+        "isReady": true,
+        "backend": "onnx",
+        "leftBufferSize": 128,
+        "rightBufferSize": 128,
+        "windowSize": 128,
+        "metrics": {
+          "predictionsTotal": 85,
+          "errorsTotal": 0,
+          "lastPredictionAt": "2026-11-24T04:45:10.125Z"
+        }
+      }
+    }
+    ```
+
+---
+
+### 1.9 Session Management
 - **`POST /api/sessions/start`**
   - **Description:** Starts a new live recording session for an athlete. If a session is already active for this swimmer, it will be automatically stopped and summarized first.
   - **Body Schema (JSON):**
@@ -396,3 +433,19 @@ Clients connect to `http://localhost:3000`.
 #### `session:stopped` (Additive Contract)
 - **Trigger:** Emitted when a session completes with finalized metrics.
 - **Payload:** The updated `Session` document with aggregated metrics.
+
+#### `swimmer:prediction` (Additive Contract)
+- **Trigger:** Broadcast at 2 Hz (~every 500 ms) when a 128-sample window is processed by the ML inference engine.
+- **Payload Schema:**
+  ```typescript
+  interface PredictionBroadcast {
+    swimmerId: 1 | 2;
+    stroke: "freestyle" | "breaststroke" | "backstroke" | "butterfly" | "rest" | "turn";
+    rawStroke: string;
+    confidence: number; // 0.0 - 1.0
+    strokeRate: number; // SPM
+    model: string;
+    backend: "onnx" | "joblib" | "stream";
+    timestamp: string;
+  }
+  ```

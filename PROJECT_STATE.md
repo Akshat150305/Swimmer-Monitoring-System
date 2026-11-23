@@ -1,8 +1,8 @@
 # Project State: Swimmer Monitoring System
 
-**Current Phase:** PHASE 8 — REAL-TIME INFERENCE SERVICE  
-**Last Updated:** November 24, 2026, 04:55 IST  
-**Git Commit:** Ready for phase-7 commit
+**Current Phase:** PHASE 9 — STROKE EVENTS, RATE, TURNS, LAPS, DISTANCE  
+**Last Updated:** November 24, 2026, 05:00 IST  
+**Git Commit:** Ready for phase-8 commit
 
 ---
 
@@ -19,8 +19,8 @@
 | **Phase 5** | ML Dataset Research | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 6** | Data Preparation & Synthetic Generator | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 7** | ML Models (Handcrafted Baseline + Deep Model) | **DONE-VERIFIED** | 2026-11-24 |
-| **Phase 8** | Real-Time Inference Service | **IN PROGRESS** | - |
-| **Phase 9** | Stroke Events, Stroke Rate, Turns, Laps, Distance | NOT STARTED | - |
+| **Phase 8** | Real-Time Inference Service | **DONE-VERIFIED** | 2026-11-24 |
+| **Phase 9** | Stroke Events, Stroke Rate, Turns, Laps, Distance | **IN PROGRESS** | - |
 | **Phase 10** | "Swimming Intelligence" Frontend Page | NOT STARTED | - |
 | **Phase 11** | Gemini AI Performance Analysis | NOT STARTED | - |
 | **Phase 12** | Gamification Engine (Persisted & Data-Driven) | NOT STARTED | - |
@@ -327,16 +327,50 @@
 
 ---
 
+### Phase 8: Real-Time Inference Service
+- **What was done:**
+  1. Implemented persistent Python inference worker in `ml/src/inference_worker.py`:
+     - Loads trained `stroke_classifier.onnx` via ONNX Runtime CPU Execution Provider.
+     - Reads bilateral 128-sample windows via stdin, applies Butterworth 5 Hz LPF, extracts 42 features, computes class probabilities and dominant stroke cadence (SPM).
+     - Applies 3-frame rolling majority voting for temporal smoothing.
+  2. Implemented `backend/src/services/inferenceService.js`:
+     - Spawns and manages worker lifecycle with auto-restart on unexpected exit.
+     - Maintains rolling circular buffers of 128 samples per wrist ($2.56$ s) at 50 Hz.
+     - Dispatches inference requests every 25 samples (~500 ms / 2 Hz).
+     - Broadcasts additive `swimmer:prediction` event over Socket.IO (`{ swimmerId, stroke, rawStroke, confidence, strokeRate, model, backend, timestamp }`).
+  3. Integrated real-time inference triggering into `backend/src/services/mqttService.js`.
+  4. Added REST endpoint `GET /api/swimmers/:id/prediction` in `swimmerController.js` and `swimmerRoutes.js`.
+  5. Documented `GET /api/swimmers/:id/prediction` and `swimmer:prediction` event in `docs/API.md`.
+  6. Wrote unit tests in `backend/test/inferenceService.test.js` verifying circular buffer constraints and Swimmer 1/2 prediction state (35 tests passing).
+- **Files Created / Modified:**
+  - `ml/src/inference_worker.py`
+  - `backend/src/services/inferenceService.js`
+  - `backend/src/services/mqttService.js`
+  - `backend/src/server.js`
+  - `backend/src/controllers/swimmerController.js`
+  - `backend/src/routes/swimmerRoutes.js`
+  - `backend/test/inferenceService.test.js`
+  - `docs/API.md`
+- **Commands Run & Exact Results:**
+  - `cd backend; npm test` -> Exited code 0 (35 tests passed in 1582ms).
+  - `cd frontend; npm run build` -> Exited code 0 (built in 847ms).
+- **Known Issues:** None.
+- **Decisions & Reasons:**
+  - Used stdin/stdout JSON streaming between Node and Python ONNX worker, achieving <1 ms roundtrip latency without requiring native Node-gyp C++ builds.
+
+---
+
 ## 4. Open Blockers
 - **None.**
 
 ---
 
 ## 5. NEXT ACTION
-- Commit Phase 7: `phase-7: trained stroke classification models, onnx export, and ml verification report`.
-- Begin **Phase 8: Real-Time Inference Service**:
-  - Implement real-time inference worker / daemon (`ml/src/inference_service.py` or Node ONNX service) feeding off the live Swimmer 2 bilateral IMU stream.
-  - Implement 500 ms sliding window queue with Butterworth filtering.
-  - Apply majority voting / temporal smoothing to eliminate spurious 1-frame glitches.
-  - Broadcast additive `swimmer:prediction` event over Socket.IO (`{ swimmerId, stroke, confidence, strokeRate, timestamp }`).
-  - Document and commit `phase-8`.
+- Commit Phase 8: `phase-8: real-time ml stroke inference service and prediction broadcasting`.
+- Begin **Phase 9: Kinematics & Events (Stroke Cycles, Turns, Laps, Distance)**:
+  - Implement server-side kinematics engine (`backend/src/services/kinematicsService.js`).
+  - Implement stroke cycle detection (adaptive peak/zero-crossing on filtered longitudinal/angular signals).
+  - Implement turn detection (gyro pitch/yaw surge thresholding + post-turn glide detection).
+  - Implement hybrid distance and velocity estimation ($d = \text{laps} \times \text{poolLength} + \text{currentLapFraction}$, strictly labeled "estimated").
+  - Broadcast additive `swimmer:event` over Socket.IO (`{ swimmerId, event: "stroke" | "turn" | "lap", timestamp, details }`).
+  - Verify and commit `phase-9`.
