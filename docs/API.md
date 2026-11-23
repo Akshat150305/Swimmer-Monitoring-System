@@ -289,7 +289,37 @@ The Swimmer Monitoring System provides a real-time WebSocket interface (via Sock
 
 ---
 
-### 1.9 Session Management
+### 1.9 Swimming Kinematics & Event Analytics
+- **`GET /api/swimmers/:id/kinematics`**
+  - **Description:** Returns live stroke count, instantaneous stroke rate (SPM), turn candidates, completed laps, and hybrid estimated distance/velocity.
+  - **Path Parameters:**
+    - `id`: `1` or `2`
+  - **Response `200 OK` (Swimmer 2):**
+    ```json
+    {
+      "success": true,
+      "swimmerId": 2,
+      "kinematics": {
+        "swimmerId": 2,
+        "strokeCount": 142,
+        "strokeRateSPM": 36.4,
+        "turnCandidateCount": 5,
+        "laps": 5,
+        "estimatedDistanceMeters": 132,
+        "estimatedVelocityMs": 1.48,
+        "poolLengthMeters": 25,
+        "isEstimate": true,
+        "timestamp": "2026-11-24T04:50:00.125Z"
+      }
+    }
+    ```
+
+- **`POST /api/swimmers/:id/kinematics/reset`**
+  - **Description:** Resets real-time kinematics counters for the specified athlete.
+
+---
+
+### 1.10 Session Management
 - **`POST /api/sessions/start`**
   - **Description:** Starts a new live recording session for an athlete. If a session is already active for this swimmer, it will be automatically stopped and summarized first.
   - **Body Schema (JSON):**
@@ -447,5 +477,26 @@ Clients connect to `http://localhost:3000`.
     model: string;
     backend: "onnx" | "joblib" | "stream";
     timestamp: string;
+  }
+  ```
+
+#### `swimmer:event` (Additive Contract)
+- **Trigger:** Broadcast when a discrete physical event is detected (stroke cycle peak, turn candidate, or lap completion).
+- **Payload Schema:**
+  ```typescript
+  interface KinematicsEventBroadcast {
+    swimmerId: 1 | 2;
+    eventType: "stroke" | "turn_candidate" | "lap_completed";
+    timestamp: string;
+    details: {
+      strokeCount?: number;
+      strokeRate?: number;
+      laps?: number;
+      estimatedDistance?: number;
+      estimatedVelocity?: number;
+      peakGyroDps?: number;
+      peakAccel?: number;
+      isEstimate: true;
+    };
   }
   ```

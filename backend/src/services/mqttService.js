@@ -5,6 +5,7 @@ const qualityTracker = require("./qualityTracker");
 const socketService = require("./socketService");
 const sessionService = require("./sessionService");
 const inferenceService = require("./inferenceService");
+const kinematicsService = require("./kinematicsService");
 
 const TOPICS = [
   "swimmer/1/data",
@@ -97,6 +98,9 @@ const startMqttService = (io = null) => {
 
       // 4. Feed into Real-Time ML Inference Engine
       inferenceService.processSample(swimmerId, dataType, data);
+
+      // 5. Feed into Real-Time Kinematics Engine (strokes, turns, laps, distance)
+      kinematicsService.processTelemetry(swimmerId, dataType, data, receivedAt);
 
       // 4. Enqueue into high-throughput database batcher
       const deviceTimestamp = data.timestamp ?? data.timestamp_ms ?? null;

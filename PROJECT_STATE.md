@@ -1,8 +1,8 @@
 # Project State: Swimmer Monitoring System
 
-**Current Phase:** PHASE 9 — STROKE EVENTS, RATE, TURNS, LAPS, DISTANCE  
-**Last Updated:** November 24, 2026, 05:00 IST  
-**Git Commit:** Ready for phase-8 commit
+**Current Phase:** PHASE 10 — SWIMMING INTELLIGENCE FRONTEND PAGE  
+**Last Updated:** November 24, 2026, 05:05 IST  
+**Git Commit:** Ready for phase-9 commit
 
 ---
 
@@ -20,8 +20,8 @@
 | **Phase 6** | Data Preparation & Synthetic Generator | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 7** | ML Models (Handcrafted Baseline + Deep Model) | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 8** | Real-Time Inference Service | **DONE-VERIFIED** | 2026-11-24 |
-| **Phase 9** | Stroke Events, Stroke Rate, Turns, Laps, Distance | **IN PROGRESS** | - |
-| **Phase 10** | "Swimming Intelligence" Frontend Page | NOT STARTED | - |
+| **Phase 9** | Stroke Events, Stroke Rate, Turns, Laps, Distance | **DONE-VERIFIED** | 2026-11-24 |
+| **Phase 10** | "Swimming Intelligence" Frontend Page | **IN PROGRESS** | - |
 | **Phase 11** | Gemini AI Performance Analysis | NOT STARTED | - |
 | **Phase 12** | Gamification Engine (Persisted & Data-Driven) | NOT STARTED | - |
 | **Phase 13** | Hardening, Documentation, Final Verification | NOT STARTED | - |
@@ -360,17 +360,45 @@
 
 ---
 
+### Phase 9: Stroke Events, Stroke Rate, Turns, Laps, Distance
+- **What was done:**
+  1. Implemented server-side kinematics engine in `backend/src/services/kinematicsService.js`:
+     - **Adaptive Stroke Cycle Detection:** Peak detection on arm acceleration magnitude ($>1.35g$) with a 550 ms refractory period (capping at 120 SPM) and rolling stroke rate calculation.
+     - **Turn Candidate Detection:** Rotational gyro surge detection ($>260^\circ/\text{s}$) with 9-second lockout protection preventing duplicate turn counts.
+     - **Lap & Distance Estimation:** Tracks completed laps ($d = \text{laps} \times \text{poolLength} + \text{intraLapDistance}$), synchronizing with active session pool length and calculating lap velocity.
+     - Strictly marked all metrics `isEstimate: true` per Rule 11.
+  2. Broadcasts additive `swimmer:event` over Socket.IO (`eventType: "stroke" | "turn_candidate" | "lap_completed"`).
+  3. Integrated kinematics ingestion into `backend/src/services/mqttService.js`.
+  4. Implemented REST endpoints `GET /api/swimmers/:id/kinematics` and `POST /api/swimmers/:id/kinematics/reset` in `swimmerController.js` and `swimmerRoutes.js`.
+  5. Documented kinematics endpoints and `swimmer:event` in `docs/API.md`.
+  6. Added test suite in `backend/test/kinematicsService.test.js` verifying stroke cycle counting, refractory period suppression, and turn lockout behavior (39 tests passing across backend).
+- **Files Created / Modified:**
+  - `backend/src/services/kinematicsService.js`
+  - `backend/src/services/mqttService.js`
+  - `backend/src/controllers/swimmerController.js`
+  - `backend/src/routes/swimmerRoutes.js`
+  - `backend/test/kinematicsService.test.js`
+  - `docs/API.md`
+- **Commands Run & Exact Results:**
+  - `cd backend; npm test` -> Exited code 0 (39 tests passed in 1650ms).
+  - `cd frontend; npm run build` -> Exited code 0 (built in 846ms).
+- **Known Issues:** None.
+- **Decisions & Reasons:**
+  - Migrated stroke/turn heuristics from the frontend render loop to a dedicated, testable server-side engine to prevent client-side desynchronization and CPU thrashing.
+
+---
+
 ## 4. Open Blockers
 - **None.**
 
 ---
 
 ## 5. NEXT ACTION
-- Commit Phase 8: `phase-8: real-time ml stroke inference service and prediction broadcasting`.
-- Begin **Phase 9: Kinematics & Events (Stroke Cycles, Turns, Laps, Distance)**:
-  - Implement server-side kinematics engine (`backend/src/services/kinematicsService.js`).
-  - Implement stroke cycle detection (adaptive peak/zero-crossing on filtered longitudinal/angular signals).
-  - Implement turn detection (gyro pitch/yaw surge thresholding + post-turn glide detection).
-  - Implement hybrid distance and velocity estimation ($d = \text{laps} \times \text{poolLength} + \text{currentLapFraction}$, strictly labeled "estimated").
-  - Broadcast additive `swimmer:event` over Socket.IO (`{ swimmerId, event: "stroke" | "turn" | "lap", timestamp, details }`).
-  - Verify and commit `phase-9`.
+- Commit Phase 9: `phase-9: server-side kinematics engine, stroke counting, turn detection, and event broadcasting`.
+- Begin **Phase 10: Swimming Intelligence Frontend Page**:
+  - Connect `SwimmingIntelligence.tsx` to live `swimmer:prediction` and `swimmer:event` streams.
+  - Display live stroke classifier card with confidence gauge, model version, and prototype badge.
+  - Display kinematics cards: stroke rate, total strokes, lap count, estimated distance, and turn candidates.
+  - Display candidate event log with timeline tags.
+  - Implement bilateral symmetry visualization.
+  - Verify and commit `phase-10`.

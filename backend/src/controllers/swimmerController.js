@@ -330,6 +330,43 @@ const getSwimmerPrediction = (req, res) => {
   }
 };
 
+// 7. GET /api/swimmers/:id/kinematics - Live stroke counts, turns, laps, and distance
+const getSwimmerKinematics = (req, res) => {
+  try {
+    const swimmerId = Number(req.params.id);
+    const kinematicsService = require("../services/kinematicsService");
+    const kinematics = kinematicsService.getKinematics(swimmerId);
+
+    if (!kinematics) {
+      return res.status(404).json({ success: false, error: `Swimmer ${req.params.id} not found` });
+    }
+
+    res.json({
+      success: true,
+      swimmerId,
+      kinematics,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
+// 8. POST /api/swimmers/:id/kinematics/reset - Reset counters
+const resetSwimmerKinematics = (req, res) => {
+  try {
+    const swimmerId = Number(req.params.id);
+    const kinematicsService = require("../services/kinematicsService");
+    kinematicsService.reset(swimmerId);
+
+    res.json({
+      success: true,
+      message: `Kinematics state reset for Swimmer ${swimmerId}`,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
 module.exports = {
   getSwimmers,
   getLatestTelemetry,
@@ -337,4 +374,6 @@ module.exports = {
   getQuality,
   exportTelemetry,
   getSwimmerPrediction,
+  getSwimmerKinematics,
+  resetSwimmerKinematics,
 };
