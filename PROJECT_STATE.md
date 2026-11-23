@@ -1,8 +1,8 @@
 # Project State: Swimmer Monitoring System
 
-**Current Phase:** PHASE 3 — SESSION MANAGEMENT (END-TO-END)  
-**Last Updated:** November 24, 2026, 04:30 IST  
-**Git Commit:** Ready for phase-2 commit
+**Current Phase:** PHASE 4 — LABELED DATA COLLECTION MODE  
+**Last Updated:** November 24, 2026, 04:35 IST  
+**Git Commit:** Ready for phase-3 commit
 
 ---
 
@@ -14,8 +14,8 @@
 | **Phase 0b** | Edge/Firmware Read-Only Audit | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 1** | Stabilization (Git, Build Fix, Modular UI, Replay Tool) | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 2** | Backend Ingestion Robustness + REST API | **DONE-VERIFIED** | 2026-11-24 |
-| **Phase 3** | Session Management (End-to-End) | **IN PROGRESS** | - |
-| **Phase 4** | Labeled Data Collection Mode | NOT STARTED | - |
+| **Phase 3** | Session Management (End-to-End) | **DONE-VERIFIED** | 2026-11-24 |
+| **Phase 4** | Labeled Data Collection Mode | **IN PROGRESS** | - |
 | **Phase 5** | ML Dataset Research | NOT STARTED | - |
 | **Phase 6** | Data Preparation & Synthetic Generator | NOT STARTED | - |
 | **Phase 7** | ML Models (Handcrafted Baseline + Deep Model) | NOT STARTED | - |
@@ -184,17 +184,58 @@
 
 ---
 
+### Phase 3: Session Management (End-to-End)
+- **What was done:**
+  1. Enhanced `backend/src/models/Session.js` schema with `sessionId` (UUID), `athleteName`, `poolLengthMeters`, `strokeType`, `metrics` breakdown, `notes`, and `labeledSegments` array for ground truth collection, while preserving legacy top-level fields (`totalDistance`, `totalLaps`, `averageHeartRate`, etc.).
+  2. Implemented `backend/src/services/sessionService.js` managing session lifecycle, in-memory active session cache for zero-overhead telemetry tagging, auto-stopping previous active sessions, and multi-metric aggregation on session stop.
+  3. Integrated active session tagging into `backend/src/services/mqttService.js` and `telemetryBatcher` so every incoming packet carries `sessionId`.
+  4. Implemented session REST endpoints in `backend/src/controllers/sessionController.js` and `backend/src/routes/sessionRoutes.js`:
+     - `POST /api/sessions/start`
+     - `POST /api/sessions/:id/stop`
+     - `GET /api/sessions`
+     - `GET /api/sessions/active`
+     - `GET /api/sessions/:id`
+     - `DELETE /api/sessions/:id`
+     - `POST /api/sessions/:id/labels`
+  5. Mounted `/api/sessions` in `backend/src/server.js` and documented in `docs/API.md`.
+  6. Implemented frontend types (`src/types/session.ts`) and API service (`src/services/api.ts`).
+  7. Replaced placeholder `SessionHistory.tsx` with full interactive UI:
+     - Real-time active recording banner with live ticking elapsed timer and one-click stop/finalize button.
+     - Start New Session modal form (athlete, stream, pool length, stroke type, notes).
+     - Completed workout history table with swimmer badge, stroke type, duration, distance, and highlights.
+     - Workout summary detail modal displaying full biometrics, kinematic metrics, labeled intervals, and direct CSV/JSON export download links.
+  8. Wrote unit tests for `sessionService` metric calculations and integration tests for `/api/sessions` (total 29 tests passing across backend).
+- **Files Created / Modified:**
+  - `backend/src/models/Session.js`
+  - `backend/src/services/sessionService.js`
+  - `backend/src/controllers/sessionController.js`
+  - `backend/src/routes/sessionRoutes.js`
+  - `backend/src/services/mqttService.js`
+  - `backend/src/server.js`
+  - `backend/test/sessionService.test.js`
+  - `backend/test/sessionRoutes.test.js`
+  - `frontend/src/types/session.ts`
+  - `frontend/src/services/api.ts`
+  - `frontend/src/pages/SessionHistory.tsx`
+  - `docs/API.md`
+- **Commands Run & Exact Results:**
+  - `cd backend; npm test` -> Exited code 0 (29 tests passed in 1473ms).
+  - `cd frontend; npm run build` -> Exited code 0 (built in 860ms).
+- **Known Issues:** None.
+- **Decisions & Reasons:**
+  - Stored `sessionId` in an in-memory map on `sessionService` to tag up to 150 packets/sec without database lookups during ingestion.
+
+---
+
 ## 4. Open Blockers
 - **None.**
 
 ---
 
 ## 5. NEXT ACTION
-- Commit Phase 2: `phase-2: backend ingestion robustness and rest api`.
-- Begin **Phase 3: Session Management (End-to-End)**:
-  - Verify and upgrade `backend/src/models/Session.js` schema (pool length, stroke type, athlete metadata, metrics, status).
-  - Implement session lifecycle service and REST endpoints (`POST /api/sessions/start`, `POST /api/sessions/:id/stop`, `GET /api/sessions`, `GET /api/sessions/:id`).
-  - Attach active session UUID to incoming telemetry in `mqttService`.
-  - Calculate session summaries on stop (duration, total distance, average HR, stroke count, average velocity, quality score).
-  - Connect frontend `SessionHistory.tsx` to real API with session details drawer/modal.
-  - Test session lifecycle with unit/integration tests and commit `phase-3`.
+- Commit Phase 3: `phase-3: end-to-end session management, live recording, and history ui`.
+- Begin **Phase 4: Labeled Data Collection Mode**:
+  - Build labeled timeline tool in frontend or dedicated page/modal to mark time segments with ground truth (freestyle, breaststroke, backstroke, butterfly, kickboard, rest) with cadence/RPE.
+  - Implement segment label persistence (`POST /api/sessions/:id/labels`).
+  - Implement raw dataset export protocol (`/api/swimmers/:id/export?sessionId=...&labeledOnly=true`).
+  - Verify and commit `phase-4`.

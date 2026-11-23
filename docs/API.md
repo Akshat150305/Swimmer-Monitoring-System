@@ -252,6 +252,98 @@ The Swimmer Monitoring System provides a real-time WebSocket interface (via Sock
 
 ---
 
+### 1.8 Session Management
+- **`POST /api/sessions/start`**
+  - **Description:** Starts a new live recording session for an athlete. If a session is already active for this swimmer, it will be automatically stopped and summarized first.
+  - **Body Schema (JSON):**
+    ```json
+    {
+      "swimmerId": 2,
+      "athleteName": "Alex Chen",
+      "poolLengthMeters": 25,
+      "strokeType": "freestyle",
+      "notes": "Interval training session 1"
+    }
+    ```
+  - **Response `201 Created`:**
+    ```json
+    {
+      "success": true,
+      "message": "Session started for Swimmer 2",
+      "session": {
+        "sessionId": "4b54e7d1-...",
+        "swimmerId": 2,
+        "athleteName": "Alex Chen",
+        "poolLengthMeters": 25,
+        "strokeType": "freestyle",
+        "status": "active",
+        "startedAt": "2026-11-24T04:30:00.000Z",
+        "metrics": { ... }
+      }
+    }
+    ```
+
+- **`POST /api/sessions/:id/stop`**
+  - **Description:** Stops an active session and calculates aggregated performance metrics across stored telemetry.
+  - **Path Parameters:**
+    - `id`: `sessionId` (UUID) or MongoDB `_id`
+  - **Response `200 OK`:**
+    ```json
+    {
+      "success": true,
+      "message": "Session stopped and metrics calculated",
+      "session": {
+        "sessionId": "4b54e7d1-...",
+        "status": "completed",
+        "startedAt": "2026-11-24T04:30:00.000Z",
+        "endedAt": "2026-11-24T04:45:00.000Z",
+        "durationSeconds": 900,
+        "metrics": {
+          "totalPackets": 45000,
+          "totalDistanceMeters": 400,
+          "laps": 16,
+          "strokeCount": 380,
+          "avgStrokeRate": 25.3,
+          "symmetryScore": 94,
+          "qualityScore": 99
+        }
+      }
+    }
+    ```
+
+- **`GET /api/sessions`**
+  - **Description:** Queries historical sessions with filtering.
+  - **Query Parameters:**
+    - `swimmerId` *(number, optional)*
+    - `status` *(string, optional, `active` | `completed` | `cancelled`)*
+    - `limit` *(integer, optional, default: 50)*
+    - `skip` *(integer, optional, default: 0)*
+
+- **`GET /api/sessions/active`**
+  - **Description:** Returns all currently running active sessions across swimmers.
+
+- **`GET /api/sessions/:id`**
+  - **Description:** Retrieves complete session metadata, computed metrics, and labeled segments.
+
+- **`POST /api/sessions/:id/labels`**
+  - **Description:** Attaches a labeled segment to the session for machine learning ground-truth collection.
+  - **Body Schema (JSON):**
+    ```json
+    {
+      "startTime": "2026-11-24T04:31:00.000Z",
+      "endTime": "2026-11-24T04:33:30.000Z",
+      "stroke": "breaststroke",
+      "cadence": 32,
+      "rpe": 7,
+      "notes": "Target pace lap 2-3"
+    }
+    ```
+
+- **`DELETE /api/sessions/:id`**
+  - **Description:** Deletes a session record.
+
+---
+
 ## 2. WebSocket Events (Socket.IO)
 
 Clients connect to `http://localhost:3000`.
@@ -266,6 +358,7 @@ Clients connect to `http://localhost:3000`.
     swimmerId: 1 | 2;
     dataType: "simulated" | "left_imu" | "right_imu" | "bilateral_processed";
     topic: string;
+    sessionId?: string | null;
     receivedAt: string; // ISO 8601
     data: any;          // Validated against Contract 1, 2, or 3
   }
@@ -295,3 +388,11 @@ Clients connect to `http://localhost:3000`.
     timestamp: string;
   }
   ```
+
+#### `session:started` (Additive Contract)
+- **Trigger:** Emitted when a new session begins.
+- **Payload:** The created `Session` document.
+
+#### `session:stopped` (Additive Contract)
+- **Trigger:** Emitted when a session completes with finalized metrics.
+- **Payload:** The updated `Session` document with aggregated metrics.

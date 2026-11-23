@@ -1,0 +1,94 @@
+import axios from "axios";
+import type { SessionRecord } from "../types/session";
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
+
+const apiClient = axios.create({
+  baseURL: API_BASE_URL,
+  timeout: 10000,
+});
+
+export const api = {
+  // Swimmer Endpoints
+  async getSwimmers() {
+    const res = await apiClient.get("/api/swimmers");
+    return res.data;
+  },
+
+  async getSwimmerLatest(id: number) {
+    const res = await apiClient.get(`/api/swimmers/${id}/latest`);
+    return res.data;
+  },
+
+  async getSwimmerQuality(id: number) {
+    const res = await apiClient.get(`/api/swimmers/${id}/quality`);
+    return res.data;
+  },
+
+  // Session Endpoints
+  async getSessions(params?: { swimmerId?: number; status?: string; limit?: number }) {
+    const res = await apiClient.get<{ success: boolean; total: number; count: number; sessions: SessionRecord[] }>(
+      "/api/sessions",
+      { params }
+    );
+    return res.data;
+  },
+
+  async getActiveSessions() {
+    const res = await apiClient.get<{ success: boolean; count: number; sessions: SessionRecord[] }>(
+      "/api/sessions/active"
+    );
+    return res.data;
+  },
+
+  async startSession(payload: {
+    swimmerId: number;
+    athleteName: string;
+    poolLengthMeters: number;
+    strokeType: string;
+    notes?: string;
+  }) {
+    const res = await apiClient.post<{ success: boolean; message: string; session: SessionRecord }>(
+      "/api/sessions/start",
+      payload
+    );
+    return res.data;
+  },
+
+  async stopSession(sessionId: string) {
+    const res = await apiClient.post<{ success: boolean; message: string; session: SessionRecord }>(
+      `/api/sessions/${sessionId}/stop`
+    );
+    return res.data;
+  },
+
+  async deleteSession(sessionId: string) {
+    const res = await apiClient.delete<{ success: boolean; message: string }>(
+      `/api/sessions/${sessionId}`
+    );
+    return res.data;
+  },
+
+  async addSessionLabel(sessionId: string, label: {
+    startTime: string;
+    endTime: string;
+    stroke: string;
+    cadence?: number;
+    rpe?: number;
+    notes?: string;
+  }) {
+    const res = await apiClient.post<{ success: boolean; message: string; session: SessionRecord }>(
+      `/api/sessions/${sessionId}/labels`,
+      label
+    );
+    return res.data;
+  },
+
+  getExportUrl(swimmerId: number, sessionId?: string, format: "csv" | "json" = "csv") {
+    let url = `${API_BASE_URL}/api/swimmers/${swimmerId}/export?format=${format}`;
+    if (sessionId) {
+      url += `&sessionId=${encodeURIComponent(sessionId)}`;
+    }
+    return url;
+  },
+};

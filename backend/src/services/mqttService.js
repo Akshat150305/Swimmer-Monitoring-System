@@ -3,6 +3,7 @@ const { validateAndNormalize, getValidationStats } = require("../utils/dataNorma
 const telemetryBatcher = require("./telemetryBatcher");
 const qualityTracker = require("./qualityTracker");
 const socketService = require("./socketService");
+const sessionService = require("./sessionService");
 
 const TOPICS = [
   "swimmer/1/data",
@@ -71,10 +72,14 @@ const startMqttService = (io = null) => {
         topicPacketCounts[topic]++;
       }
 
+      const activeSession = sessionService.getActiveSession(swimmerId);
+      const sessionId = activeSession ? activeSession.sessionId : null;
+
       const event = {
         swimmerId,
         dataType,
         topic,
+        sessionId,
         receivedAt: receivedAt.toISOString(),
         data,
       };
@@ -95,6 +100,7 @@ const startMqttService = (io = null) => {
         swimmerId,
         dataType,
         topic,
+        sessionId,
         receivedAt,
         deviceTimestamp,
         data,

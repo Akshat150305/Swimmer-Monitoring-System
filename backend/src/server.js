@@ -9,6 +9,8 @@ const connectDatabase = require("./config/database");
 const socketService = require("./services/socketService");
 const { startMqttService, getMqttStatus } = require("./services/mqttService");
 const swimmerRoutes = require("./routes/swimmerRoutes");
+const sessionRoutes = require("./routes/sessionRoutes");
+const sessionService = require("./services/sessionService");
 
 const DB_STATES = {
   0: "disconnected",
@@ -72,12 +74,14 @@ app.get("/api/health", (req, res) => {
 
 // REST API Routes
 app.use("/api/swimmers", swimmerRoutes);
+app.use("/api/sessions", sessionRoutes);
 
 const PORT = process.env.PORT || 3000;
 
 const startServer = async () => {
   try {
     await connectDatabase();
+    await sessionService.init();
 
     server.listen(PORT, "0.0.0.0", () => {
       console.log(`Backend running on port ${PORT}`);
