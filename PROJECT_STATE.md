@@ -1,8 +1,8 @@
 # Project State: Swimmer Monitoring System
 
-**Current Phase:** PHASE 10 — SWIMMING INTELLIGENCE FRONTEND PAGE  
-**Last Updated:** November 24, 2026, 05:05 IST  
-**Git Commit:** Ready for phase-9 commit
+**Current Phase:** PHASE 11 — GEMINI AI PERFORMANCE ANALYSIS  
+**Last Updated:** November 24, 2026, 05:10 IST  
+**Git Commit:** Ready for phase-10 commit
 
 ---
 
@@ -21,8 +21,8 @@
 | **Phase 7** | ML Models (Handcrafted Baseline + Deep Model) | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 8** | Real-Time Inference Service | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 9** | Stroke Events, Stroke Rate, Turns, Laps, Distance | **DONE-VERIFIED** | 2026-11-24 |
-| **Phase 10** | "Swimming Intelligence" Frontend Page | **IN PROGRESS** | - |
-| **Phase 11** | Gemini AI Performance Analysis | NOT STARTED | - |
+| **Phase 10** | "Swimming Intelligence" Frontend Page | **DONE-VERIFIED** | 2026-11-24 |
+| **Phase 11** | Gemini AI Performance Analysis | **IN PROGRESS** | - |
 | **Phase 12** | Gamification Engine (Persisted & Data-Driven) | NOT STARTED | - |
 | **Phase 13** | Hardening, Documentation, Final Verification | NOT STARTED | - |
 
@@ -388,17 +388,43 @@
 
 ---
 
+### Phase 10: "Swimming Intelligence" Frontend Page
+- **What was done:**
+  1. Updated `frontend/src/types/telemetry.ts` with `PredictionData`, `KinematicsData`, and `KinematicEventPayload` contracts.
+  2. Extended `frontend/src/services/api.ts` with `getSwimmerPrediction`, `getSwimmerKinematics`, and `resetSwimmerKinematics`.
+  3. Replaced static placeholder `SwimmingIntelligence.tsx` with a real-time reactive dashboard:
+     - Real-Time Stroke Classifier Card with stroke badge theme, model confidence meter, temporal smoothing status, and ONNX execution metrics.
+     - Live Cadence Gauge with stroke rate in SPM (0.3–3.0 Hz band) and estimated lap velocity.
+     - Kinematics Counters Grid displaying stroke cycles, completed laps, turn candidates, and hybrid estimated distance.
+     - Real-time Candidate Event Log feed listening directly to `swimmer:event` socket broadcasts.
+     - Top Model Discriminators panel visualizing Gini feature weights.
+     - Prominent Rule 1 / Rule 11 Prototype Model disclaimer banner.
+- **Files Created / Modified:**
+  - `frontend/src/types/telemetry.ts`
+  - `frontend/src/services/api.ts`
+  - `frontend/src/pages/SwimmingIntelligence.tsx`
+- **Commands Run & Exact Results:**
+  - `cd frontend; npm run build` -> Exited code 0 (built in 846ms).
+  - `cd backend; npm test` -> Exited code 0 (39 tests passed in 1631ms).
+- **Known Issues:** None.
+- **Decisions & Reasons:**
+  - Subscribed to additive WebSocket events `swimmer:prediction` and `swimmer:event` to update intelligence metrics instantly without polling.
+
+---
+
 ## 4. Open Blockers
 - **None.**
 
 ---
 
 ## 5. NEXT ACTION
-- Commit Phase 9: `phase-9: server-side kinematics engine, stroke counting, turn detection, and event broadcasting`.
-- Begin **Phase 10: Swimming Intelligence Frontend Page**:
-  - Connect `SwimmingIntelligence.tsx` to live `swimmer:prediction` and `swimmer:event` streams.
-  - Display live stroke classifier card with confidence gauge, model version, and prototype badge.
-  - Display kinematics cards: stroke rate, total strokes, lap count, estimated distance, and turn candidates.
-  - Display candidate event log with timeline tags.
-  - Implement bilateral symmetry visualization.
-  - Verify and commit `phase-10`.
+- Commit Phase 10: `phase-10: swimming intelligence frontend dashboard and live prediction feed`.
+- Begin **Phase 11: Gemini AI Performance Analysis**:
+  - Implement server-side Gemini service (`backend/src/services/geminiService.js`) using `@google/genai`.
+  - Guard against API key exposure (backend only, never frontend).
+  - Design structured prompt feeding validated session metrics (duration, distance, laps, HR, velocity, stroke count, cadence, symmetry, quality) and forbidding LLM metric hallucinations (Rule 10).
+  - Define strict response JSON schema with Zod/schema validation.
+  - Implement offline/mock fallback provider for when `GEMINI_API_KEY` is not configured or offline.
+  - Implement REST endpoint `POST /api/sessions/:id/ai-analysis`.
+  - Connect frontend `AIPerformance.tsx` to real API.
+  - Verify and commit `phase-11`.

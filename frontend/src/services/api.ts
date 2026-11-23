@@ -25,6 +25,21 @@ export const api = {
     return res.data;
   },
 
+  async getSwimmerPrediction(id: number) {
+    const res = await apiClient.get(`/api/swimmers/${id}/prediction`);
+    return res.data;
+  },
+
+  async getSwimmerKinematics(id: number) {
+    const res = await apiClient.get(`/api/swimmers/${id}/kinematics`);
+    return res.data;
+  },
+
+  async resetSwimmerKinematics(id: number) {
+    const res = await apiClient.post(`/api/swimmers/${id}/kinematics/reset`);
+    return res.data;
+  },
+
   // Session Endpoints
   async getSessions(params?: { swimmerId?: number; status?: string; limit?: number }) {
     const res = await apiClient.get<{ success: boolean; total: number; count: number; sessions: SessionRecord[] }>(

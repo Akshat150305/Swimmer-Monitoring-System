@@ -73,6 +73,46 @@ export interface Swimmer2ProcessedData {
   gyro_symmetry_ratio: number;
 }
 
+export interface PredictionData {
+  swimmerId: number;
+  stroke: "freestyle" | "breaststroke" | "backstroke" | "butterfly" | "rest" | "turn" | "unknown";
+  rawStroke?: string;
+  confidence: number;
+  strokeRate: number;
+  model: string;
+  backend: string;
+  timestamp: string;
+}
+
+export interface KinematicsData {
+  swimmerId: number;
+  strokeCount: number;
+  strokeRateSPM: number;
+  turnCandidateCount: number;
+  laps: number;
+  estimatedDistanceMeters: number;
+  estimatedVelocityMs: number;
+  poolLengthMeters: number;
+  isEstimate: boolean;
+  timestamp: string;
+}
+
+export interface KinematicEventPayload {
+  swimmerId: number;
+  eventType: "stroke" | "turn_candidate" | "lap_completed";
+  timestamp: string;
+  details: {
+    strokeCount?: number;
+    strokeRate?: number;
+    laps?: number;
+    estimatedDistance?: number;
+    estimatedVelocity?: number;
+    peakGyroDps?: number;
+    peakAccel?: number;
+    isEstimate: boolean;
+  };
+}
+
 export interface TelemetryEvent {
   swimmerId: number;
   dataType: "simulated" | "left_imu" | "right_imu" | "bilateral_processed" | string;
