@@ -1,8 +1,8 @@
 # Project State: Swimmer Monitoring System
 
-**Current Phase:** PHASE 6 — ML DATA PREPARATION & SYNTHETIC GENERATOR  
-**Last Updated:** November 24, 2026, 04:45 IST  
-**Git Commit:** Ready for phase-5 commit
+**Current Phase:** PHASE 7 — ML MODELS & ONNX EXPORT  
+**Last Updated:** November 24, 2026, 04:50 IST  
+**Git Commit:** Ready for phase-6 commit
 
 ---
 
@@ -17,8 +17,8 @@
 | **Phase 3** | Session Management (End-to-End) | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 4** | Labeled Data Collection Mode | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 5** | ML Dataset Research | **DONE-VERIFIED** | 2026-11-24 |
-| **Phase 6** | Data Preparation & Synthetic Generator | **IN PROGRESS** | - |
-| **Phase 7** | ML Models (Handcrafted Baseline + Deep Model) | NOT STARTED | - |
+| **Phase 6** | Data Preparation & Synthetic Generator | **DONE-VERIFIED** | 2026-11-24 |
+| **Phase 7** | ML Models (Handcrafted Baseline + Deep Model) | **IN PROGRESS** | - |
 | **Phase 8** | Real-Time Inference Service | NOT STARTED | - |
 | **Phase 9** | Stroke Events, Stroke Rate, Turns, Laps, Distance | NOT STARTED | - |
 | **Phase 10** | "Swimming Intelligence" Frontend Page | NOT STARTED | - |
@@ -276,16 +276,44 @@
 
 ---
 
+### Phase 6: Data Preparation & Synthetic Generator
+- **What was done:**
+  1. Set up Python ML pipeline in `ml/` with `ml/requirements.txt` (`numpy`, `scipy`, `pandas`, `scikit-learn`, `joblib`).
+  2. Implemented `ml/src/synthetic_generator.py` modeling bilateral 6-DOF wrist IMU kinematics (accel in $g$, gyro in $^\circ/\text{s}$ at 50 Hz):
+     - Simulates all 6 target classes: freestyle (alternating arms, 180° phase lag), breaststroke (synchronous, 0° phase lag, pull-glide), backstroke (supine inverted gravity), butterfly (undulating dolphin kick heave spikes), rest (water drift), and turns (high-rate angular surge and pushoff).
+  3. Implemented `ml/src/preprocessing.py`:
+     - 4th-order zero-phase Butterworth low-pass filter ($f_c = 5.0$ Hz).
+     - 128-sample sliding window segmentation ($2.56$ s) with 50% stride.
+     - 42-dimensional feature extraction per bilateral window (time-domain moments, RMS, peak-to-peak, spectral power/dominant frequency in 0.3–3.0 Hz band, spectral entropy, and bilateral cross-correlation).
+  4. Implemented anti-leakage session-wise splitting in `ml/src/dataset.py` ensuring zero overlap between training and testing recording sessions.
+  5. Built comprehensive test suite in `ml/test/test_ml_pipeline.py` (5 tests passing in 1.5s).
+  6. Generated and compressed benchmark training dataset to `ml/data/swimmer_dataset.npz` (1224 windows across 12 sessions).
+- **Files Created:**
+  - `ml/requirements.txt`
+  - `ml/src/synthetic_generator.py`
+  - `ml/src/preprocessing.py`
+  - `ml/src/dataset.py`
+  - `ml/data/swimmer_dataset.npz`
+  - `ml/test/test_ml_pipeline.py`
+- **Commands Run & Exact Results:**
+  - `python -m unittest ml/test/test_ml_pipeline.py` -> Ran 5 tests in 1.520s, OK.
+  - `python ml/src/dataset.py` -> Generated 1224 windows, saved to `ml/data/swimmer_dataset.npz`.
+- **Known Issues:** None.
+- **Decisions & Reasons:**
+  - Grounded synthetic equations in empirical academic literature from Phase 5 (Bern Swim-IMU and MDPI benchmarks) to ensure realistic kinematic frequency and bilateral phase properties.
+
+---
+
 ## 4. Open Blockers
 - **None.**
 
 ---
 
 ## 5. NEXT ACTION
-- Commit Phase 5: `phase-5: ml dataset research and feature extraction specification`.
-- Begin **Phase 6: Data Preparation & Synthetic Generator**:
-  - Set up Python ML environment in `ml/` (with `requirements.txt`).
-  - Implement biomechanically grounded synthetic IMU generator (`ml/src/synthetic_generator.py`) modeling 4 strokes, rest, and turns with variable cadences, noise, and bilateral coordination.
-  - Implement preprocessing & sliding window pipeline (`ml/src/preprocessing.py`) with Butterworth filtering.
-  - Implement anti-leakage session-wise splitting (`ml/src/dataset.py`).
-  - Verify and commit `phase-6`.
+- Commit Phase 6: `phase-6: biomechanical synthetic imu generator and preprocessing pipeline`.
+- Begin **Phase 7: ML Models & Export**:
+  - Implement and train baseline Random Forest / Gradient Boosting classifier (`ml/src/train.py`).
+  - Implement 1D-CNN deep model or evaluate feature-based vs raw sequence models.
+  - Output metrics, confusion matrix, per-class F1, and training log to `docs/ML_REPORT.md`.
+  - Save trained model (`ml/models/stroke_classifier.joblib` and ONNX if possible).
+  - Verify and commit `phase-7`.
