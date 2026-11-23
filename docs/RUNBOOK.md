@@ -120,4 +120,49 @@ On the Raspberry Pi:
    cd ~/Swimmer_Monitoring_System/edge_rpi/simulation/swimmer1
    python3 swimmer1_simulator.py
    ```
+
+---
+
+## 5. Machine Learning Pipeline & Inference Service
+
+### 5.1 Python Environment Setup
+```powershell
+# Create & activate Python virtual environment
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# Install ML dependencies
+pip install -r ml/requirements.txt
+```
+
+### 5.2 Synthetic Dataset Generation & Preprocessing
+```powershell
+python -m ml.src.synthetic_generator --sessions 12 --rate 50 --output ml/data/swimmer_dataset.npz
+```
+
+### 5.3 Model Training & ONNX Export
+```powershell
+python -m ml.src.train --data ml/data/swimmer_dataset.npz --model-dir ml/models
+```
+Outputs:
+- `ml/models/stroke_classifier_rf.joblib` (Scikit-Learn Random Forest)
+- `ml/models/stroke_classifier.onnx` (ONNX Runtime, opset 14)
+- `ml/models/model_metadata.json` (Biomechanical feature definitions & label mapping)
+
+### 5.4 Test Suites Execution
+Run all verification test suites:
+```powershell
+# 1. Backend Integration & Unit Tests (45 tests)
+npm --prefix backend test
+
+# 2. Python ML & Preprocessing Pipeline Tests (5 tests)
+python -m unittest ml/test/test_ml_pipeline.py
+
+# 3. Frontend Typecheck, Lint, and Production Build
+npm --prefix frontend run lint
+npm --prefix frontend run build
+```
+
+   python3 swimmer1_simulator.py
+   ```
 Logs will be recorded to `~/Swimmer_Monitoring_System/raspberry_pi/logs/`.

@@ -22,7 +22,18 @@
  *   --password <pass>  MQTT password (default: env MQTT_PASSWORD or empty)
  */
 
-const mqtt = require("mqtt");
+const path = require("path");
+let mqtt;
+try {
+  mqtt = require("mqtt");
+} catch {
+  try {
+    mqtt = require(path.join(__dirname, "../../backend/node_modules/mqtt"));
+  } catch {
+    console.error("Failed to load 'mqtt' module. Run 'npm install' in backend/ or run with NODE_PATH=backend/node_modules");
+    process.exit(1);
+  }
+}
 
 const args = process.argv.slice(2);
 function getArg(flag, defaultValue) {
