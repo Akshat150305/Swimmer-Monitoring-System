@@ -1,0 +1,304 @@
+{
+  "best_model": "RandomForest",
+  "classes": {
+    "0": "freestyle",
+    "1": "breaststroke",
+    "2": "backstroke",
+    "3": "butterfly",
+    "4": "rest",
+    "5": "turn"
+  },
+  "feature_names": [
+    "L_ax_mean",
+    "L_ax_std",
+    "L_ax_rms",
+    "L_ax_ptp",
+    "L_ay_mean",
+    "L_ay_std",
+    "L_ay_rms",
+    "L_ay_ptp",
+    "L_az_mean",
+    "L_az_std",
+    "L_az_rms",
+    "L_az_ptp",
+    "L_gx_mean",
+    "L_gx_std",
+    "L_gx_rms",
+    "L_gx_ptp",
+    "L_gy_mean",
+    "L_gy_std",
+    "L_gy_rms",
+    "L_gy_ptp",
+    "L_gz_mean",
+    "L_gz_std",
+    "L_gz_rms",
+    "L_gz_ptp",
+    "R_accel_rms",
+    "R_gyro_rms",
+    "R_ax_ptp",
+    "R_gz_ptp",
+    "L_ax_dom_freq",
+    "L_ax_spectral_energy",
+    "L_ax_spectral_entropy",
+    "L_gz_dom_freq",
+    "L_gz_spectral_energy",
+    "L_gz_spectral_entropy",
+    "bilateral_peak_xcorr",
+    "bilateral_zero_lag_corr",
+    "bilateral_accel_symmetry",
+    "bilateral_accel_mag_diff",
+    "L_ax_skew",
+    "L_ax_kurt",
+    "L_az_skew",
+    "L_az_kurt"
+  ],
+  "num_features": 42,
+  "window_size": 128,
+  "stride": 64,
+  "sampling_rate_hz": 50,
+  "models": {
+    "RandomForest": {
+      "accuracy": 1.0,
+      "balanced_accuracy": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "macro_f1": 1.0,
+      "weighted_f1": 1.0,
+      "fit_time_ms": 231.73680000763852,
+      "latency_us": 26.20751630732473,
+      "confusion_matrix": [
+        [
+          57,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          51,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          57,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          48,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          36,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          57
+        ]
+      ]
+    },
+    "HistGradientBoosting": {
+      "accuracy": 0.9967320261437909,
+      "balanced_accuracy": 0.9953703703703703,
+      "precision": 0.9967883705206221,
+      "recall": 0.9967320261437909,
+      "macro_f1": 0.9962033067973056,
+      "weighted_f1": 0.9967232208253786,
+      "fit_time_ms": 706.2879000004614,
+      "latency_us": 25.444444450793263,
+      "confusion_matrix": [
+        [
+          57,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          51,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          57,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          48,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          35,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          57
+        ]
+      ]
+    },
+    "SVM_RBF": {
+      "accuracy": 1.0,
+      "balanced_accuracy": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "macro_f1": 1.0,
+      "weighted_f1": 1.0,
+      "fit_time_ms": 49.268699993263,
+      "latency_us": 15.9078431441266,
+      "confusion_matrix": [
+        [
+          57,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          51,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          57,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          48,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          36,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          57
+        ]
+      ]
+    }
+  },
+  "top_features": [
+    {
+      "feature": "R_gz_ptp",
+      "importance": 0.08151362085225404
+    },
+    {
+      "feature": "L_az_mean",
+      "importance": 0.07642106571342835
+    },
+    {
+      "feature": "L_gz_std",
+      "importance": 0.0659981963368465
+    },
+    {
+      "feature": "bilateral_zero_lag_corr",
+      "importance": 0.0642885237345158
+    },
+    {
+      "feature": "L_gz_ptp",
+      "importance": 0.06334284873634209
+    },
+    {
+      "feature": "R_ax_ptp",
+      "importance": 0.05928309488467749
+    },
+    {
+      "feature": "L_ax_ptp",
+      "importance": 0.05854216288534118
+    },
+    {
+      "feature": "L_gy_ptp",
+      "importance": 0.053866705443224354
+    },
+    {
+      "feature": "L_gz_spectral_energy",
+      "importance": 0.05138161526663378
+    },
+    {
+      "feature": "L_ay_ptp",
+      "importance": 0.04717552382644604
+    },
+    {
+      "feature": "L_gz_rms",
+      "importance": 0.04633093765791252
+    },
+    {
+      "feature": "L_ay_std",
+      "importance": 0.04545100623685467
+    },
+    {
+      "feature": "L_gy_std",
+      "importance": 0.03451008757622533
+    },
+    {
+      "feature": "L_ax_std",
+      "importance": 0.03364867321123685
+    },
+    {
+      "feature": "L_ay_rms",
+      "importance": 0.02967993642671876
+    }
+  ],
+  "onnx_latency_us": 22.111799975391477
+}
