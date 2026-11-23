@@ -12,8 +12,8 @@
 | :--- | :--- | :--- | :--- |
 | **Phase 0a** | Reconciliation of Pre-Existing Work | **DONE-VERIFIED** | 2026-11-24 |
 | **Phase 0b** | Edge/Firmware Read-Only Audit | **DONE-VERIFIED** | 2026-11-24 |
-| **Phase 1** | Stabilization (Git, Build Fix, Modular UI, Replay Tool) | **IN PROGRESS** | - |
-| **Phase 2** | Backend Ingestion Robustness + REST API | NOT STARTED | - |
+| **Phase 1** | Stabilization (Git, Build Fix, Modular UI, Replay Tool) | **DONE-VERIFIED** | 2026-11-24 |
+| **Phase 2** | Backend Ingestion Robustness + REST API | **IN PROGRESS** | - |
 | **Phase 3** | Session Management (End-to-End) | NOT STARTED | - |
 | **Phase 4** | Labeled Data Collection Mode | NOT STARTED | - |
 | **Phase 5** | ML Dataset Research | NOT STARTED | - |
@@ -99,6 +99,45 @@
   - Swimmer 2 telemetry is unlabelled bench/stationary data; needs live in-water recording.
 - **Decisions & Reasons:**
   - Frozen core contracts `swimmer/1/data`, `swimmer/2/left/imu`, `swimmer/2/right/imu`, `swimmer/2/processed`, and `swimmer:data`.
+
+### Phase 1: Stabilization (Git, Build Fix, Modular UI, Replay Tool)
+- **What was done:**
+  1. Sanitized firmware reference files (`WIFI_PASSWORD` and `MQTT_PASSWORD` replaced with placeholders `YOUR_WIFI_PASSWORD` and `YOUR_MQTT_PASSWORD`).
+  2. Re-ran whole-workspace secret scan; confirmed no real secret values are present outside ignored `.env`.
+  3. Initialized git repository, created `.gitignore`, `.env.example` files, and executed initial commit (`phase-0`).
+  4. Fixed frontend build: resolved syntax error `x` on line 1223 of `App.tsx`, cleaned unused variables under `noUnusedLocals`, resolved `react-hooks/set-state-in-effect`.
+  5. Installed `react-router-dom` and decomposed `App.tsx` into modular architecture:
+     - `src/components/`: `Layout.tsx`, `MetricCard.tsx`, `SectionHeading.tsx`, `ChartZoomControls.tsx`, `NotificationDrawer.tsx`, `SearchModal.tsx`.
+     - `src/pages/`: `Overview.tsx`, `Swimmers.tsx`, `Analytics.tsx`, `SessionHistory.tsx`, `SwimmingIntelligence.tsx`, `AIPerformance.tsx`, `Gamification.tsx`, `Settings.tsx`.
+     - `src/hooks/`: `useTelemetry.ts` with ref buffering and throttled 8 Hz state flushing.
+     - `src/lib/`: `signalUtils.ts`.
+     - `src/types/`: `telemetry.ts`, `context.ts`.
+  6. Performance: Decoupled incoming Socket.IO events from React renders via mutable refs; flush batched at 8 Hz (125 ms), preventing render thrashing at $\ge 100$ Hz.
+  7. Made dead UI real: Search opens `SearchModal` navigation; Notifications opens `NotificationDrawer` with detection events; Settings displays live packet rate and topic counts.
+  8. Updated backend `server.js` and `mqttService.js`: `/api/health` reports real `mongoose.connection.readyState`, real MQTT connection status, and last-packet timestamps per topic.
+  9. Built Dev Replay Tool in `tools/replay/replay.js` supporting configurable rates (1–100 Hz), duration, loss, jitter, duplicates, and reordering. Documented in `docs/RUNBOOK.md`.
+- **Files Created / Modified:**
+  - `frontend/src/components/*`
+  - `frontend/src/pages/*`
+  - `frontend/src/hooks/useTelemetry.ts`
+  - `frontend/src/lib/signalUtils.ts`
+  - `frontend/src/types/context.ts`
+  - `frontend/src/types/telemetry.ts`
+  - `frontend/src/App.tsx`
+  - `backend/src/server.js`
+  - `backend/src/services/mqttService.js`
+  - `tools/replay/replay.js`
+  - `docs/RUNBOOK.md`
+- **Commands Run & Exact Results:**
+  - `cd frontend; npx tsc -b` -> Exited code 0 (clean).
+  - `cd frontend; npm run lint` -> Exited code 0 (clean).
+  - `cd frontend; npm run build` -> Exited code 0 (built in 843ms).
+  - `node --check` across backend files -> Exited code 0 (clean).
+- **Known Issues:**
+  - Real hardware/Pi offline in local environment; replay tool available for development.
+- **Decisions & Reasons:**
+  - Export raw per-side streams for ML rather than relying on Pi arrival time pairing.
+  - Documented 100 Hz to 50 Hz decimation vs DLPF 44 Hz filter bandwidth.
 
 ---
 

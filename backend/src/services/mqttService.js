@@ -9,10 +9,24 @@ const TOPICS = [
     "swimmer/2/processed"
 ];
 
+let isConnected = false;
+const lastPacketTimestamps = {
+    "swimmer/1/data": null,
+    "swimmer/2/left/imu": null,
+    "swimmer/2/right/imu": null,
+    "swimmer/2/processed": null
+};
+
+const getMqttStatus = () => ({
+    connected: isConnected,
+    lastPackets: { ...lastPacketTimestamps }
+});
+
 const startMqttService = (io) => {
     const client = createMqttClient();
 
     client.on("connect", () => {
+        isConnected = true;
         console.log("Connected to Raspberry Pi MQTT broker");
 
         client.subscribe(TOPICS, { qos: 1 }, (error) => {
@@ -50,6 +64,10 @@ const startMqttService = (io) => {
             }   
 
             const receivedAt = new Date();
+
+            if (lastPacketTimestamps.hasOwnProperty(topic)) {
+                lastPacketTimestamps[topic] = receivedAt.toISOString();
+            }
 
             const event = {
                 swimmerId,
@@ -93,6 +111,7 @@ const startMqttService = (io) => {
     });
 
     client.on("error", (error) => {
+        isConnected = false;
         console.error("MQTT error:", error.message);
     });
 
@@ -101,10 +120,14 @@ const startMqttService = (io) => {
     });
 
     client.on("close", () => {
+        isConnected = false;
         console.log("MQTT connection closed");
     });
 
     return client;
 };
 
-module.exports = startMqttService;
+module.exports = {
+    startMqttService,
+    getMqttStatus
+};

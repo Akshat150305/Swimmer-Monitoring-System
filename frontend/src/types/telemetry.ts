@@ -1,4 +1,3 @@
-
 export interface Swimmer1Data {
   id: number;
   status: string;
@@ -32,12 +31,14 @@ export interface Swimmer2IMUData {
   ax_g: number;
   ay_g: number;
   az_g: number;
+  gx_raw_dps?: number;
+  gy_raw_dps?: number;
+  gz_raw_dps?: number;
   gx_dps: number;
   gy_dps: number;
   gz_dps: number;
   accel_magnitude_g: number;
 }
-
 
 export interface Swimmer2ProcessedData {
   swimmer_id: number;
@@ -72,3 +73,48 @@ export interface Swimmer2ProcessedData {
   gyro_symmetry_ratio: number;
 }
 
+export interface TelemetryEvent {
+  swimmerId: number;
+  dataType: "simulated" | "left_imu" | "right_imu" | "bilateral_processed" | string;
+  topic: string;
+  receivedAt: string;
+  data: Record<string, unknown>;
+}
+
+export interface ChartPoint {
+  time: string;
+  timestampMs?: number;
+  hr?: number;
+  velocity?: number;
+  fatigue?: number;
+  leftAccel?: number;
+  rightAccel?: number;
+  leftGyro?: number;
+  rightGyro?: number;
+  strokeDetected?: boolean;
+  turnCandidate?: boolean;
+}
+
+export interface DetectionEvent {
+  id: string;
+  type: "Stroke candidate" | "Turn candidate" | "Alert" | string;
+  time: string;
+  timestampMs: number;
+  signal: string;
+  value: number;
+  threshold: string;
+  swimmerId?: number;
+}
+
+export interface SystemStatus {
+  connected: boolean;
+  lastUpdated: string;
+  backendUrl: string;
+  packetRate: number;
+  topicCounts: {
+    swimmer1: number;
+    leftImu: number;
+    rightImu: number;
+    processed: number;
+  };
+}

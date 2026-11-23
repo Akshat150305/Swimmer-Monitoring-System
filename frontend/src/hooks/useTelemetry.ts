@@ -1,0 +1,296 @@
+import { useEffect, useRef, useState } from "react";
+import { socket } from "../services/socket";
+import type {
+  Swimmer1Data,
+  Swimmer2IMUData,
+  Swimmer2ProcessedData,
+  TelemetryEvent,
+  ChartPoint,
+  DetectionEvent,
+  SystemStatus,
+} from "../types/telemetry";
+import { MAX_HISTORY } from "../lib/signalUtils";
+
+export function useTelemetry() {
+  const [connected, setConnected] = useState(socket.connected);
+  const [swimmer1, setSwimmer1] = useState<Swimmer1Data | null>(null);
+  const [leftIMU, setLeftIMU] = useState<Swimmer2IMUData | null>(null);
+  const [rightIMU, setRightIMU] = useState<Swimmer2IMUData | null>(null);
+  const [processed, setProcessed] = useState<Swimmer2ProcessedData | null>(null);
+
+  const [swimmer1History, setSwimmer1History] = useState<ChartPoint[]>([]);
+  const [swimmer2History, setSwimmer2History] = useState<ChartPoint[]>([]);
+  const [rawLeftHistory, setRawLeftHistory] = useState<Swimmer2IMUData[]>([]);
+  const [rawRightHistory, setRawRightHistory] = useState<Swimmer2IMUData[]>([]);
+
+  const [detectionEvents, setDetectionEvents] = useState<DetectionEvent[]>([]);
+  const [strokeCount, setStrokeCount] = useState(0);
+  const [turnCandidateCount, setTurnCandidateCount] = useState(0);
+  const [strokeRate, setStrokeRate] = useState(0);
+  const [lastUpdated, setLastUpdated] = useState("--");
+
+  const [systemStatus, setSystemStatus] = useState<SystemStatus>({
+    connected: socket.connected,
+    lastUpdated: "--",
+    backendUrl: import.meta.env.VITE_API_URL || "http://localhost:3000",
+    packetRate: 0,
+    topicCounts: {
+      swimmer1: 0,
+      leftImu: 0,
+      rightImu: 0,
+      processed: 0,
+    },
+  });
+
+  // Buffering refs to decouple high-frequency socket events from React render tree
+  const bufferRef = useRef<{
+    swimmer1: Swimmer1Data | null;
+    leftIMU: Swimmer2IMUData | null;
+    rightIMU: Swimmer2IMUData | null;
+    processed: Swimmer2ProcessedData | null;
+    newSwimmer1Points: ChartPoint[];
+    newSwimmer2Points: ChartPoint[];
+    newRawLeft: Swimmer2IMUData[];
+    newRawRight: Swimmer2IMUData[];
+    newDetectionEvents: DetectionEvent[];
+    lastTime: string;
+    hasNewData: boolean;
+  }>({
+    swimmer1: null,
+    leftIMU: null,
+    rightIMU: null,
+    processed: null,
+    newSwimmer1Points: [],
+    newSwimmer2Points: [],
+    newRawLeft: [],
+    newRawRight: [],
+    newDetectionEvents: [],
+    lastTime: "--",
+    hasNewData: false,
+  });
+
+  // Heuristic detector state kept in refs for high-frequency accuracy
+  const strokeSamplesRef = useRef<{ timestampMs: number; accel: number; gyro: number }[]>([]);
+  const strokeTimestampsRef = useRef<number[]>([]);
+  const lastStrokeTimestampRef = useRef(0);
+  const lastTurnTimestampRef = useRef(0);
+  const strokeCountRef = useRef(0);
+  const turnCandidateCountRef = useRef(0);
+
+  // Packet rate counters
+  const packetCounterRef = useRef(0);
+  const topicCountsRef = useRef({
+    swimmer1: 0,
+    leftImu: 0,
+    rightImu: 0,
+    processed: 0,
+  });
+
+  useEffect(() => {
+    const handleConnect = () => {
+      setConnected(true);
+      setSystemStatus((prev) => ({ ...prev, connected: true }));
+    };
+
+    const handleDisconnect = () => {
+      setConnected(false);
+      setSystemStatus((prev) => ({ ...prev, connected: false }));
+    };
+
+    const handleTelemetry = (event: TelemetryEvent) => {
+      packetCounterRef.current += 1;
+      const time = new Date(event.receivedAt).toLocaleTimeString();
+      const buf = bufferRef.current;
+      buf.lastTime = time;
+      buf.hasNewData = true;
+
+      if (event.dataType === "simulated") {
+        const data = event.data as unknown as Swimmer1Data;
+        buf.swimmer1 = data;
+        topicCountsRef.current.swimmer1 += 1;
+        buf.newSwimmer1Points.push({
+          time,
+          timestampMs: data.timestamp,
+          hr: data.hr,
+          velocity: data.velocity,
+          fatigue: data.fatigue * 100,
+        });
+      } else if (event.dataType === "left_imu") {
+        const raw = event.data as unknown as Swimmer2IMUData;
+        buf.leftIMU = raw;
+        topicCountsRef.current.leftImu += 1;
+        buf.newRawLeft.push(raw);
+      } else if (event.dataType === "right_imu") {
+        const raw = event.data as unknown as Swimmer2IMUData;
+        buf.rightIMU = raw;
+        topicCountsRef.current.rightImu += 1;
+        buf.newRawRight.push(raw);
+      } else if (event.dataType === "bilateral_processed") {
+        const data = event.data as unknown as Swimmer2ProcessedData;
+        buf.processed = data;
+        topicCountsRef.current.processed += 1;
+
+        const timestampMs = Number(data.left_timestamp_ms || Date.now());
+        const sample = {
+          timestampMs,
+          accel: Number(data.left_accel_magnitude_g),
+          gyro: Number(data.mean_gyro_magnitude_dps),
+        };
+        const samples = [...strokeSamplesRef.current, sample].slice(-18);
+        strokeSamplesRef.current = samples;
+
+        let strokeDetected = false;
+        // Peak-based stroke heuristic: local peak above baseline + 0.07 g, refractory 450 ms
+        if (samples.length >= 6) {
+          const baselineSamples = samples.slice(0, -3).map((x) => x.accel).filter(Number.isFinite);
+          const baseline = baselineSamples.length ? baselineSamples.reduce((a, b) => a + b, 0) / baselineSamples.length : 1;
+          const [prev, peak, next] = samples.slice(-3);
+          if (
+            peak.accel > baseline + 0.07 &&
+            peak.accel > prev.accel &&
+            peak.accel >= next.accel &&
+            peak.timestampMs - lastStrokeTimestampRef.current >= 450
+          ) {
+            strokeDetected = true;
+            lastStrokeTimestampRef.current = peak.timestampMs;
+            strokeCountRef.current += 1;
+            strokeTimestampsRef.current = [...strokeTimestampsRef.current, peak.timestampMs].filter(
+              (t) => peak.timestampMs - t <= 60000
+            );
+
+            buf.newDetectionEvents.push({
+              id: `stroke-${peak.timestampMs}-${strokeCountRef.current}`,
+              type: "Stroke candidate",
+              time: new Date(peak.timestampMs).toLocaleTimeString(),
+              timestampMs: peak.timestampMs,
+              signal: "Acceleration magnitude",
+              value: peak.accel,
+              threshold: "baseline + 0.07 g; debounce 450 ms",
+              swimmerId: 2,
+            });
+          }
+        }
+
+        // Turn candidate: gyro burst >= 180 dps with 12s refractory
+        const turnCandidate = sample.gyro >= 180 && timestampMs - lastTurnTimestampRef.current >= 12000;
+        if (turnCandidate) {
+          lastTurnTimestampRef.current = timestampMs;
+          turnCandidateCountRef.current += 1;
+
+          buf.newDetectionEvents.push({
+            id: `turn-${timestampMs}-${turnCandidateCountRef.current}`,
+            type: "Turn candidate",
+            time: new Date(timestampMs).toLocaleTimeString(),
+            timestampMs,
+            signal: "Mean gyro magnitude",
+            value: sample.gyro,
+            threshold: "≥180 dps; cooldown 12 s",
+            swimmerId: 2,
+          });
+        }
+
+        buf.newSwimmer2Points.push({
+          time,
+          timestampMs,
+          leftAccel: data.left_accel_magnitude_g,
+          rightAccel: data.right_accel_magnitude_g,
+          leftGyro: data.left_gyro_magnitude_dps,
+          rightGyro: data.right_gyro_magnitude_dps,
+          strokeDetected,
+          turnCandidate,
+        });
+      }
+    };
+
+    socket.on("connect", handleConnect);
+    socket.on("disconnect", handleDisconnect);
+    socket.on("swimmer:data", handleTelemetry);
+
+    // Flush buffered telemetry to React state at a controlled 8 Hz rate (125 ms interval)
+    const flushInterval = setInterval(() => {
+      const buf = bufferRef.current;
+      if (!buf.hasNewData) {
+        return;
+      }
+
+      if (buf.swimmer1) setSwimmer1(buf.swimmer1);
+      if (buf.leftIMU) setLeftIMU(buf.leftIMU);
+      if (buf.rightIMU) setRightIMU(buf.rightIMU);
+      if (buf.processed) setProcessed(buf.processed);
+
+      if (buf.newSwimmer1Points.length > 0) {
+        setSwimmer1History((prev) => [...prev, ...buf.newSwimmer1Points].slice(-MAX_HISTORY));
+        buf.newSwimmer1Points = [];
+      }
+
+      if (buf.newSwimmer2Points.length > 0) {
+        setSwimmer2History((prev) => [...prev, ...buf.newSwimmer2Points].slice(-MAX_HISTORY));
+        buf.newSwimmer2Points = [];
+      }
+
+      if (buf.newRawLeft.length > 0) {
+        setRawLeftHistory((prev) => [...prev, ...buf.newRawLeft].slice(-MAX_HISTORY));
+        buf.newRawLeft = [];
+      }
+
+      if (buf.newRawRight.length > 0) {
+        setRawRightHistory((prev) => [...prev, ...buf.newRawRight].slice(-MAX_HISTORY));
+        buf.newRawRight = [];
+      }
+
+      if (buf.newDetectionEvents.length > 0) {
+        setDetectionEvents((prev) => [...buf.newDetectionEvents, ...prev].slice(0, 100));
+        buf.newDetectionEvents = [];
+      }
+
+      setStrokeCount(strokeCountRef.current);
+      setTurnCandidateCount(turnCandidateCountRef.current);
+      setStrokeRate(strokeTimestampsRef.current.length);
+      setLastUpdated(buf.lastTime);
+
+      setSystemStatus((prev) => ({
+        ...prev,
+        connected: socket.connected,
+        lastUpdated: buf.lastTime,
+        topicCounts: { ...topicCountsRef.current },
+      }));
+
+      buf.hasNewData = false;
+    }, 125);
+
+    // Measure packet rate once per second
+    const rateInterval = setInterval(() => {
+      setSystemStatus((prev) => ({
+        ...prev,
+        packetRate: packetCounterRef.current,
+      }));
+      packetCounterRef.current = 0;
+    }, 1000);
+
+    return () => {
+      socket.off("connect", handleConnect);
+      socket.off("disconnect", handleDisconnect);
+      socket.off("swimmer:data", handleTelemetry);
+      clearInterval(flushInterval);
+      clearInterval(rateInterval);
+    };
+  }, []);
+
+  return {
+    connected,
+    swimmer1,
+    leftIMU,
+    rightIMU,
+    processed,
+    swimmer1History,
+    swimmer2History,
+    rawLeftHistory,
+    rawRightHistory,
+    detectionEvents,
+    strokeCount,
+    turnCandidateCount,
+    strokeRate,
+    lastUpdated,
+    systemStatus,
+  };
+}
