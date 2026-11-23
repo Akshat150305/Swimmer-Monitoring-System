@@ -1,0 +1,13 @@
+{
+  "name": "swimmer-monitoring-system",
+  "version": "1.0.0",
+  "description": "Swimmer Monitoring System - Full-stack IoT, ML, and Analytics Platform",
+  "private": true,
+  "scripts": {
+    "broker": "node tools/broker/broker.js",
+    "backend": "npm --prefix backend run dev",
+    "frontend": "npm --prefix frontend run dev",
+    "replay": "node tools/replay/replay.js --duration 60 --rate 50",
+    "test": "npm --prefix backend test"
+  }
+}
