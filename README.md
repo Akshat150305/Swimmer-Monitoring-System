@@ -125,17 +125,23 @@ Dual 50 Hz IMU Stream -> 128-Sample Circular Buffer -> Butterworth LPF (5 Hz)
    ```
 
 ### 5.3 Starting the System
-1. **Start Backend Ingestion Engine:**
+1. **Start Local MQTT Broker (Zero-Config Development):**
+   ```powershell
+   node tools/broker/broker.js
+   # or
+   npm --prefix backend run broker
+   ```
+2. **Start Backend Ingestion Engine:**
    ```powershell
    cd backend
    npm run dev    # Starts server on port 3000 and launches Python ONNX worker
    ```
-2. **Start Frontend Web Dashboard:**
+3. **Start Frontend Web Dashboard:**
    ```powershell
    cd frontend
    npm run dev    # Starts Vite dev server on http://localhost:5173
    ```
-3. **Development Replay Tool (Hardware Substitute):**
+4. **Development Replay Tool (Hardware Substitute):**
    ```powershell
    # Stream synthetic 50 Hz dual-IMU telemetry for 60 seconds
    node tools/replay/replay.js --duration 60 --rate 50

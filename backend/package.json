@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js"
+    "dev": "nodemon src/server.js",
+    "broker": "node ../tools/broker/broker.js"
   },
   "keywords": [],
   "author": "",
@@ -23,6 +24,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "aedes": "^1.2.0",
     "nodemon": "^3.1.14"
   }
 }

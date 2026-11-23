@@ -35,6 +35,15 @@
 
 ## 2. Running Services
 
+### 2.0 Local MQTT Broker (Zero-Config Dev Broker)
+If you do not have Mosquitto or Docker installed on your development machine, start the built-in embedded MQTT broker:
+```powershell
+node tools/broker/broker.js
+# or
+npm --prefix backend run broker
+```
+This starts an in-memory MQTT broker at `mqtt://127.0.0.1:1883`, ready to accept connections from the backend ingestion service, the dev replay tool, and physical ESP nodes.
+
 ### 2.1 Backend Ingestion Service
 ```powershell
 cd backend
