@@ -9,8 +9,7 @@ const swimmerDataSchema = new mongoose.Schema(
         },
 
         sessionId: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "Session",
+            type: String,
             default: null,
             index: true
         },

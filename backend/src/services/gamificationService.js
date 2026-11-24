@@ -158,15 +158,7 @@ class GamificationService {
     return memProfile;
   }
 
-  async evaluateSession(session) {
-    if (!session || !session.swimmerId) return null;
-    const sId = Number(session.swimmerId);
-
-    let profile = await this.getProfile(sId);
-    if (!profile) {
-      profile = this._createDefaultProfile(sId);
-    }
-
+  _applySessionToProfile(profile, session) {
     const m = session.metrics || {};
     const earnedXP = this.calculateSessionXP(session);
 
@@ -245,6 +237,20 @@ class GamificationService {
     profile.lastWorkoutDate = new Date();
     profile.updatedAt = new Date();
 
+    return { earnedXP, newBadges };
+  }
+
+  async evaluateSession(session) {
+    if (!session || !session.swimmerId) return null;
+    const sId = Number(session.swimmerId);
+
+    let profile = await this.getProfile(sId);
+    if (!profile) {
+      profile = this._createDefaultProfile(sId);
+    }
+
+    const { earnedXP, newBadges } = this._applySessionToProfile(profile, session);
+
     // Cache in memory
     this.inMemoryProfiles.set(sId, profile);
 
@@ -275,49 +281,43 @@ class GamificationService {
 
   async recalculateProfile(swimmerId = 2) {
     const sId = Number(swimmerId);
+    let sessions = [];
 
     if (this.isDbConnected()) {
       try {
-        const sessions = await Session.find({ swimmerId: sId, status: "completed" }).sort({ startedAt: 1 });
-        let profile = await GamificationProfile.findOne({ swimmerId: sId });
-        if (!profile) {
-          profile = new GamificationProfile({
-            swimmerId: sId,
-            athleteName: sessions.length > 0 ? sessions[0].athleteName : `Swimmer ${sId}`,
-          });
-        } else {
-          profile.totalXP = 0;
-          profile.totalSessions = 0;
-          profile.totalDistanceMeters = 0;
-          profile.totalDurationSeconds = 0;
-          profile.badges = [];
-          profile.personalRecords = {
-            longestDistanceMeters: 0,
-            maxVelocityMs: 0,
-            bestSymmetryScore: 0,
-            highestCadenceSPM: 0,
-            longestDurationSeconds: 0,
-          };
-        }
-
-        for (const session of sessions) {
-          await this.evaluateSession(session);
-        }
-
-        const updated = await GamificationProfile.findOne({ swimmerId: sId });
-        if (updated) {
-          const obj = updated.toObject();
-          this.inMemoryProfiles.set(sId, obj);
-          return obj;
-        }
+        sessions = await Session.find({ swimmerId: sId, status: "completed" }).sort({ startedAt: 1 }).lean();
       } catch (err) {
-        console.warn("[GAMIFICATION] DB recalculate failed:", err.message);
+        console.warn("[GAMIFICATION] DB find sessions failed in recalculateProfile:", err.message);
       }
     }
 
-    // In-memory recalculation
+    // Initialize fresh profile
     const profile = this._createDefaultProfile(sId);
+    if (sessions.length > 0 && sessions[0].athleteName) {
+      profile.athleteName = sessions[0].athleteName;
+    }
+
+    // Apply every completed session without recursion
+    for (const session of sessions) {
+      this._applySessionToProfile(profile, session);
+    }
+
     this.inMemoryProfiles.set(sId, profile);
+
+    if (this.isDbConnected()) {
+      try {
+        let dbDoc = await GamificationProfile.findOne({ swimmerId: sId });
+        if (!dbDoc) {
+          dbDoc = new GamificationProfile(profile);
+        } else {
+          Object.assign(dbDoc, profile);
+        }
+        await dbDoc.save();
+      } catch (err) {
+        console.warn("[GAMIFICATION] DB save failed in recalculateProfile:", err.message);
+      }
+    }
+
     return profile;
   }
 }

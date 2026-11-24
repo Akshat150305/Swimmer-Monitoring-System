@@ -5,6 +5,7 @@ const SwimmerData = require("../models/SwimmerData");
 const socketService = require("./socketService");
 const qualityTracker = require("./qualityTracker");
 const gamificationService = require("./gamificationService");
+const kinematicsService = require("./kinematicsService");
 
 class SessionService {
   constructor() {
@@ -228,7 +229,10 @@ class SessionService {
     };
 
     if (telemetry.length === 0) {
-      // Default fallback metrics based on session duration and pool length
+      // Check if kinematics engine has live metrics from active stream
+      const kin = kinematicsService ? kinematicsService.getKinematics(session.swimmerId) : null;
+      const qual = qualityTracker ? qualityTracker.getQuality(session.swimmerId) : null;
+
       if (session.swimmerId === 1) {
         metrics.totalDistanceMeters = Math.round((durationSeconds * 0.95) / (session.poolLengthMeters || 25)) * (session.poolLengthMeters || 25);
         metrics.laps = Math.max(1, Math.round(metrics.totalDistanceMeters / (session.poolLengthMeters || 25)));
@@ -237,13 +241,22 @@ class SessionService {
         metrics.maxHeartRate = 142;
         metrics.avgSpO2 = 97.2;
       } else {
-        metrics.strokeCount = Math.round((durationSeconds / 60) * 34);
-        metrics.avgStrokeRate = 34;
-        metrics.laps = Math.max(1, Math.floor(durationSeconds / 30));
-        metrics.totalDistanceMeters = metrics.laps * (session.poolLengthMeters || 25);
-        metrics.avgVelocity = Number((metrics.totalDistanceMeters / durationSeconds).toFixed(2));
-        metrics.turnCount = metrics.laps;
-        metrics.symmetryScore = 94.5;
+        metrics.strokeCount = kin?.strokeCount || 0;
+        metrics.avgStrokeRate = kin?.strokeRateSPM || 0;
+        metrics.turnCount = kin?.turnCandidates || 0;
+        metrics.laps = kin?.laps || (metrics.turnCount > 0 ? metrics.turnCount : 0);
+        metrics.totalDistanceMeters = kin?.estimatedDistanceMeters || (metrics.laps * (session.poolLengthMeters || 25));
+        metrics.avgVelocity = durationSeconds > 0 && metrics.totalDistanceMeters > 0
+          ? Number((metrics.totalDistanceMeters / durationSeconds).toFixed(2))
+          : null;
+
+        // If live bilateral symmetry was tracked, use it; otherwise null
+        if (qual?.bilateral?.meanSymmetryRatio && qual.bilateral.meanSymmetryRatio > 0) {
+          const ratio = qual.bilateral.meanSymmetryRatio;
+          metrics.symmetryScore = Number((ratio <= 1.0 ? ratio * 100 : ratio).toFixed(1));
+        } else {
+          metrics.symmetryScore = null;
+        }
       }
       return metrics;
     }
