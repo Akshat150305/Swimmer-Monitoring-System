@@ -79,39 +79,50 @@ const getTelemetryHistory = async (req, res) => {
     const swimmerId = Number(req.params.id);
     const { dataType, startTime, endTime, sessionId, limit = 500, downsample = 1 } = req.query;
 
-    const filter = { swimmerId };
-
-    if (dataType) {
-      filter.dataType = dataType;
-    }
-
-    if (sessionId) {
-      filter.sessionId = sessionId;
-    }
-
-    if (startTime || endTime) {
-      filter.receivedAt = {};
-      if (startTime) filter.receivedAt.$gte = new Date(startTime);
-      if (endTime) filter.receivedAt.$lte = new Date(endTime);
-    }
-
     const maxLimit = Math.min(Math.max(1, parseInt(limit, 10) || 500), 5000);
     const step = Math.max(1, parseInt(downsample, 10) || 1);
 
-    const totalMatched = await SwimmerData.countDocuments(filter);
+    let records = [];
+    let totalMatched = 0;
 
-    let query = SwimmerData.find(filter)
-      .sort({ receivedAt: -1 })
-      .limit(maxLimit * step)
-      .lean();
+    try {
+      const filter = { swimmerId };
+      if (dataType) filter.dataType = dataType;
+      if (sessionId) filter.sessionId = sessionId;
+      if (startTime || endTime) {
+        filter.receivedAt = {};
+        if (startTime) filter.receivedAt.$gte = new Date(startTime);
+        if (endTime) filter.receivedAt.$lte = new Date(endTime);
+      }
 
-    const rawRecords = await query;
+      totalMatched = await SwimmerData.countDocuments(filter);
+      if (totalMatched > 0) {
+        const query = SwimmerData.find(filter)
+          .sort({ receivedAt: -1 })
+          .limit(maxLimit * step)
+          .lean();
 
-    // Apply downsampling if step > 1
-    const records = step === 1 ? rawRecords : rawRecords.filter((_, idx) => idx % step === 0);
+        const rawRecords = await query;
+        records = step === 1 ? rawRecords : rawRecords.filter((_, idx) => idx % step === 0);
+        records.reverse();
+      }
+    } catch {
+      // MongoDB offline fallback
+      records = [];
+    }
 
-    // Return chronological order (oldest to newest) for chart plotting
-    records.reverse();
+    // In-memory fallback if MongoDB returned no records (e.g. offline dev mode)
+    if (records.length === 0) {
+      const inMemory = qualityTracker.getRecentTelemetry(swimmerId, maxLimit);
+      records = inMemory.map((item) => ({
+        swimmerId: item.swimmerId,
+        dataType: item.dataType,
+        topic: item.topic,
+        receivedAt: item.receivedAt,
+        data: item.data,
+      }));
+      totalMatched = records.length;
+    }
 
     res.json({
       success: true,

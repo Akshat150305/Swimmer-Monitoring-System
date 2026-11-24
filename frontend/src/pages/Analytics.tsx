@@ -22,6 +22,7 @@ export function Analytics() {
     processed,
     swimmer1History,
     swimmer2History,
+    dynamicVelocity,
     chartWindowPoints,
     setChartWindowPoints,
   } = useOutletContext<TelemetryContextType>();
@@ -106,8 +107,8 @@ export function Analytics() {
                 dataKey={dataKey}
                 name={label}
                 stroke={color}
-                strokeWidth={2.2}
-                dot={false}
+                strokeWidth={2.5}
+                dot={swimmer1ChartData.length <= 2 ? { r: 4, fill: color } : false}
                 isAnimationActive={false}
               />
             </LineChart>
@@ -134,11 +135,11 @@ export function Analytics() {
           description="Swimmer 1 current BPM"
         />
         <MetricCard
-          label="Velocity"
-          value={formatValue(swimmer1?.velocity)}
+          label="Dynamic Velocity"
+          value={dynamicVelocity ? dynamicVelocity.toFixed(2) : formatValue(swimmer1?.velocity)}
           unit="m/s"
           icon={Gauge}
-          description="Simulated swimming speed"
+          description="Kinematic intra-stroke velocity"
         />
         <MetricCard
           label="Acceleration symmetry"
@@ -157,8 +158,8 @@ export function Analytics() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        {renderCompactChart("Heart-rate trend", "Swimmer 1 · live BPM samples", "hr", "Heart rate", "#0F766E", "BPM", [60, 190])}
-        {renderCompactChart("Velocity trend", "Swimming speed over time", "velocity", "Velocity", "#256D85", "m/s", [0, "auto"])}
+        {renderCompactChart("Heart-rate trend", "Swimmer 1 · live BPM samples", "hr", "Heart rate", "#0D9488", "BPM", [60, 190])}
+        {renderCompactChart("Velocity trend", "Dynamic intra-stroke speed over time", "velocity", "Velocity", "#38BDF8", "m/s", [0, "auto"])}
         {renderCompactChart("Fatigue trend", "Fatigue accumulation indicator", "fatigue", "Fatigue", "#D97706", "%", [0, 100])}
 
         {/* Bilateral Acceleration Chart */}

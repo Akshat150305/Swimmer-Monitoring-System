@@ -88,3 +88,61 @@ In the current ESP firmware (`Swimmer2_Left_IMU_MQTT.ino` and `Swimmer2_Right_IM
    - Integrate a standard Qi wireless inductive receiver coil (5V 500mA) to eliminate external USB ports or mechanical charging pins subject to pool chlorine corrosion.
 3. **Power Switching:**
    - Utilize an internal magnetic reed switch or Hall-effect sensor actuated by an external magnet, avoiding physical mechanical buttons that require dynamic waterproof seals.
+
+---
+
+## 6. Left vs Right Packet Disparity Diagnostics (2,699 vs 23,500 Packets)
+
+### 6.1 Root Cause Analysis
+During live testing, telemetry recorded **2,699 packets from the Left IMU** and **23,500 packets from the Right IMU**, with Left device sequence number reaching `327,254` while Right reached `126,519`.
+
+1. **`sequenceNumber++` Increments on Disconnection / Drop:**
+   - In `firmware/Swimmer2_Left_IMU_MQTT/Swimmer2_Left_IMU_MQTT.ino` (lines 343–348):
+     ```cpp
+     sequenceNumber++;
+     if (!mqttClient.connected()) {
+       droppedCount++;
+       return;
+     }
+     ```
+   - When the Left ESP lost Wi-Fi or MQTT connection, its local loop continued incrementing `sequenceNumber` at 50 Hz (327,254 samples = ~109 minutes of uptime). However, because `mqttClient.connected()` was false, zero packets were transmitted to the broker.
+2. **Reconnection Lockout Latency:**
+   - In `maintainWiFi()`: retry delay is `10,000 ms` (10 seconds). In 10 seconds of Wi-Fi disconnection, 500 packets are dropped.
+   - In `maintainMQTT()`: retry delay is `5,000 ms`.
+3. **Wi-Fi Hotspot Contention & Body Shielding:**
+   - 2.4 GHz RF suffers significant absorption by human body water (~70% of human tissue). In swimming posture or desk testing, orientation of the PCB antenna away from the access point reduces RSSI below the -85 dBm drop threshold.
+4. **Session Window Reset:**
+   - The dashboard counter tracks packets received in the *active session* since backend startup. The Right node was connected for ~7.8 minutes (23,500 / 50 Hz = 470s) continuously, whereas the Left node only connected for ~54 seconds (2,699 / 50 Hz = 54s) before disconnecting.
+
+---
+
+## 7. Raspberry Pi Dual-Stream Ingestion & Synchronous SD Card Bottlenecks
+
+### 7.1 Identified Bottlenecks on Raspberry Pi Gateway
+1. **Synchronous SD Card Flush Inside Paho Callback:**
+   - In `edge_rpi/processing/swimmer2/imu_receiver_v2.py` (lines 515–516):
+     ```python
+     csv_writer.writerow(row)
+     csv_file.flush() # Synchronous fsync to microSD card
+     ```
+   - MicroSD write latency spikes to 25–45 ms during flash block erase/flush cycles. Calling `flush()` 100 times per second (50 Hz x 2 streams) blocks the single Paho network loop thread. Incoming socket buffers overflow, causing packet drops.
+2. **Excessively Strict 10 ms Arrival Tolerance in `synchronizer.py`:**
+   - In `edge_rpi/processing/swimmer2/synchronizer.py` (line 7): `TOLERANCE_MS = 10`.
+   - Wi-Fi jitter on 2.4 GHz 802.11b/g/n routinely ranges between 12 ms and 35 ms. When Pi arrival times differ by more than 10 ms, `synchronizer.py` marks the packets as `no_partner_within_tolerance` and discards them into `unmatched.csv`, failing to emit `swimmer/2/processed`.
+
+### 7.2 Actionable Recommendations for Raspberry Pi
+1. **Decouple Disk I/O with a Worker Queue:**
+   - In `imu_receiver_v2.py`, push incoming packets into a `queue.Queue(maxsize=1000)` and let a background worker write to disk with periodic batch flushing:
+     ```python
+     # Flush to SD card only every 250 packets or 2.0 seconds:
+     if packet_count % 250 == 0:
+         csv_file.flush()
+     ```
+2. **Increase Pairing Window to 35–50 ms:**
+   - Update `tolerance_ms = 45` in `synchronizer.py` to absorb typical Wi-Fi transmission jitter while remaining well within the 550 ms swimming stroke refractory window.
+3. **Tune Raspberry Pi Kernel Socket Buffers:**
+   - Increase default network receive buffer to prevent dropping incoming 50 Hz UDP/TCP packets:
+     ```bash
+     sudo sysctl -w net.core.rmem_max=16777216
+     sudo sysctl -w net.core.rmem_default=262144
+     ```

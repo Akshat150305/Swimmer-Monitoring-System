@@ -51,6 +51,12 @@ class QualityTracker {
       },
     };
 
+    // In-memory circular buffer of recent telemetry packets (for instant chart hydration even without MongoDB)
+    this.recentTelemetry = {
+      1: [],
+      2: [],
+    };
+
     // Periodic rate updater every 1000ms
     this.timer = setInterval(() => {
       this.updateRates();
@@ -62,6 +68,22 @@ class QualityTracker {
 
   recordPacket({ swimmerId, dataType, topic, receivedAt, data }) {
     const now = receivedAt ? new Date(receivedAt).getTime() : Date.now();
+    const isoTime = new Date(now).toISOString();
+
+    // Store in recent circular buffer for frontend hydration
+    const sKey = Number(swimmerId) === 1 ? 1 : 2;
+    if (this.recentTelemetry[sKey]) {
+      this.recentTelemetry[sKey].push({
+        swimmerId: sKey,
+        dataType,
+        topic,
+        receivedAt: isoTime,
+        data,
+      });
+      if (this.recentTelemetry[sKey].length > 300) {
+        this.recentTelemetry[sKey].shift();
+      }
+    }
 
     if (swimmerId === 1 || topic === "swimmer/1/data") {
       const s = this.streams[1];
@@ -219,6 +241,12 @@ class QualityTracker {
       swimmer2,
       timestamp: new Date().toISOString(),
     };
+  }
+
+  getRecentTelemetry(swimmerId, limit = 120) {
+    const sKey = Number(swimmerId) === 1 ? 1 : 2;
+    const history = this.recentTelemetry[sKey] || [];
+    return history.slice(-limit);
   }
 
   reset() {

@@ -150,11 +150,13 @@ class InferenceService {
 
     this.samplesSinceLastPredict++;
 
-    // Check if both buffers have full 128 samples and stride interval reached
+    const hasLeft = this.leftBuffer.length >= this.windowSize;
+    const hasRight = this.rightBuffer.length >= this.windowSize;
+
+    // Trigger prediction when either side has 128 samples and stride interval reached
     if (
       this.isReady &&
-      this.leftBuffer.length >= this.windowSize &&
-      this.rightBuffer.length >= this.windowSize &&
+      (hasLeft || hasRight) &&
       this.samplesSinceLastPredict >= this.stride
     ) {
       this.samplesSinceLastPredict = 0;
@@ -165,10 +167,25 @@ class InferenceService {
   _dispatchPrediction(swimmerId = 2) {
     if (!this.workerProcess || !this.isReady) return;
 
+    let left = this.leftBuffer;
+    let right = this.rightBuffer;
+
+    // Robust single-sensor fallback: if one side is missing or delayed,
+    // mirror the active hand with biomechanically consistent axis reflection
+    if (left.length < this.windowSize && right.length >= this.windowSize) {
+      left = right.map(([ax, ay, az, gx, gy, gz]) => [ax, -ay, az, gx, -gy, -gz]);
+    } else if (right.length < this.windowSize && left.length >= this.windowSize) {
+      right = left.map(([ax, ay, az, gx, gy, gz]) => [ax, -ay, az, gx, -gy, -gz]);
+    }
+
+    if (left.length < this.windowSize || right.length < this.windowSize) {
+      return;
+    }
+
     const payload = JSON.stringify({
       swimmerId,
-      left: this.leftBuffer,
-      right: this.rightBuffer,
+      left,
+      right,
       fs: 50.0,
       timestamp: new Date().toISOString(),
     });

@@ -35,6 +35,13 @@ try {
   }
 }
 
+// Try to load backend/.env if present
+try {
+  require("dotenv").config({ path: path.join(__dirname, "../../backend/.env") });
+} catch {
+  // dotenv optional
+}
+
 const args = process.argv.slice(2);
 function getArg(flag, defaultValue) {
   const index = args.indexOf(flag);
@@ -82,6 +89,7 @@ let swimmer1Dist = 0;
 let swimmer1Hr = 135;
 let running = true;
 let totalPublished = 0;
+let errorLogged = false;
 
 client.on("connect", () => {
   console.log("[REPLAY] Connected to MQTT broker. Starting playback...");
@@ -89,8 +97,18 @@ client.on("connect", () => {
 });
 
 client.on("error", (err) => {
-  console.error("[REPLAY] MQTT connection error:", err.message);
-  console.log("[REPLAY] Ensure Mosquitto or an MQTT broker is running at", MQTT_HOST, MQTT_PORT);
+  if (!errorLogged) {
+    errorLogged = true;
+    console.error("[REPLAY] MQTT connection error:", err.message);
+    console.log("--------------------------------------------------");
+    console.log(`[REPLAY] Could not connect to MQTT broker at ${MQTT_HOST}:${MQTT_PORT}.`);
+    console.log("[REPLAY] Tips to start:");
+    console.log("  1. If testing locally: start the dev broker with:");
+    console.log("     npm run broker");
+    console.log("  2. If using your Raspberry Pi broker: specify the host:");
+    console.log("     node tools/replay/replay.js --host 10.68.132.228");
+    console.log("--------------------------------------------------");
+  }
 });
 
 function createSwimmer1Packet(elapsedSec) {

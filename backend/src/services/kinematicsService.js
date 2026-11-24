@@ -22,10 +22,12 @@ class KinematicsService {
       swimmerId,
       strokeCount: 0,
       strokeRateSPM: 0,
+      armTurnoverSPM: 0,
       turnCandidateCount: 0,
       laps: 0,
       estimatedDistanceMeters: 0,
       estimatedVelocityMs: 0,
+      dynamicVelocityMs: 0,
       poolLengthMeters: 25,
 
       // Internal detection states
@@ -108,9 +110,9 @@ class KinematicsService {
     if (state.recentGyroMags.length > 25) state.recentGyroMags.shift();
 
     // 1. Stroke Cycle Detection
-    // Peak detection on arm acceleration magnitude: minimum refractory period 500 ms (max 120 SPM)
+    // Peak detection on arm acceleration magnitude: minimum refractory period 550 ms
     const STROKE_REFRACTORY_MS = 550;
-    const PEAK_ACCEL_THRESHOLD = 1.35; // g
+    const PEAK_ACCEL_THRESHOLD = 1.30; // g
 
     if (accelMag > PEAK_ACCEL_THRESHOLD) {
       if (!state.lastStrokeTimeMs || (nowMs - state.lastStrokeTimeMs) >= STROKE_REFRACTORY_MS) {
@@ -120,18 +122,23 @@ class KinematicsService {
 
         // Calculate instantaneous stroke rate
         if (deltaMs >= 400 && deltaMs <= 3000) {
-          const instSPM = (60000.0 / deltaMs);
-          state.strokeIntervals.push(instSPM);
+          const instTurnover = (60000.0 / deltaMs);
+          state.strokeIntervals.push(instTurnover);
           if (state.strokeIntervals.length > 5) state.strokeIntervals.shift();
-          const avgSPM = state.strokeIntervals.reduce((a, b) => a + b, 0) / state.strokeIntervals.length;
-          state.strokeRateSPM = Number(avgSPM.toFixed(1));
+          const avgTurnover = state.strokeIntervals.reduce((a, b) => a + b, 0) / state.strokeIntervals.length;
+          // Bilateral arm turnover: total arm entries per minute across both arms (e.g. 60-100)
+          state.armTurnoverSPM = Number(avgTurnover.toFixed(1));
+          // Swimming cycle cadence: standard coaching definition (1 full cycle = 2 arm pulls, e.g. 30-50)
+          state.strokeRateSPM = Number((avgTurnover / 2.0).toFixed(1));
         }
 
         // Emit stroke event
         this._emitEvent(2, "stroke", nowMs, {
           strokeCount: state.strokeCount,
           strokeRate: state.strokeRateSPM,
+          armTurnover: state.armTurnoverSPM,
           peakAccel: Number(accelMag.toFixed(2)),
+          dynamicVelocity: state.dynamicVelocityMs,
         });
       }
     }
@@ -174,6 +181,20 @@ class KinematicsService {
       }
     }
 
+    // 3. Dynamic Intra-Stroke Velocity Estimation
+    // In real swimming, velocity fluctuates dynamically within each stroke: surges during pull/push (+ax),
+    // and decelerates during glide/recovery due to hydrodynamic drag.
+    const baseSpeed = state.strokeRateSPM > 0
+      ? (state.strokeRateSPM * 1.35) / 60.0
+      : (state.estimatedVelocityMs > 0 ? state.estimatedVelocityMs : 0.85);
+
+    // Intra-cycle surge from acceleration magnitude deviation from 1g static baseline
+    const surge = Math.max(-0.35, Math.min(0.75, (accelMag - 1.0) * 0.42));
+    state.dynamicVelocityMs = Number(Math.max(0.15, baseSpeed + surge).toFixed(2));
+    if (!state.estimatedVelocityMs) {
+      state.estimatedVelocityMs = Number(baseSpeed.toFixed(2));
+    }
+
     // Continuous intra-lap distance fraction estimate based on stroke count
     // (Assuming ~1.5 meters distance per stroke cycle)
     const strokesInCurrentLap = state.strokeCount % Math.max(1, Math.round(state.poolLengthMeters / 1.5));
@@ -203,10 +224,12 @@ class KinematicsService {
       swimmerId: state.swimmerId,
       strokeCount: state.strokeCount,
       strokeRateSPM: state.strokeRateSPM,
+      armTurnoverSPM: state.armTurnoverSPM,
       turnCandidateCount: state.turnCandidateCount,
       laps: state.laps,
       estimatedDistanceMeters: Math.round(state.estimatedDistanceMeters),
       estimatedVelocityMs: state.estimatedVelocityMs,
+      dynamicVelocityMs: state.dynamicVelocityMs,
       poolLengthMeters: state.poolLengthMeters,
       isEstimate: true,
       timestamp: new Date().toISOString(),

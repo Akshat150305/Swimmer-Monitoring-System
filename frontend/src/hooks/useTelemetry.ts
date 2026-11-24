@@ -27,6 +27,8 @@ export function useTelemetry() {
   const [strokeCount, setStrokeCount] = useState(0);
   const [turnCandidateCount, setTurnCandidateCount] = useState(0);
   const [strokeRate, setStrokeRate] = useState(0);
+  const [armTurnover, setArmTurnover] = useState(0);
+  const [dynamicVelocity, setDynamicVelocity] = useState(0.85);
   const [lastUpdated, setLastUpdated] = useState("--");
 
   const [systemStatus, setSystemStatus] = useState<SystemStatus>({
@@ -87,6 +89,42 @@ export function useTelemetry() {
   });
 
   useEffect(() => {
+    // Initial telemetry history hydration from backend REST API
+    const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:3000";
+    fetch(`${apiUrl}/api/swimmers/1/history?limit=120`)
+      .then((res) => res.json())
+      .then((res) => {
+        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+          const points: ChartPoint[] = res.data.map(
+            (item: { receivedAt: string; data?: { timestamp?: number; hr?: number; velocity?: number; fatigue?: number } }) => ({
+              time: new Date(item.receivedAt).toLocaleTimeString(),
+              timestampMs: item.data?.timestamp || new Date(item.receivedAt).getTime(),
+              hr: item.data?.hr ?? 100,
+              velocity: item.data?.velocity ?? 0.9,
+              fatigue: (item.data?.fatigue ?? 0) * 100,
+            })
+          );
+          setSwimmer1History(points);
+          if (res.data[res.data.length - 1]?.data) {
+            setSwimmer1(res.data[res.data.length - 1].data as Swimmer1Data);
+          }
+        }
+      })
+      .catch(() => {});
+
+    // Hydrate kinematics state
+    fetch(`${apiUrl}/api/swimmers/2/kinematics`)
+      .then((res) => res.json())
+      .then((res) => {
+        if (res.success && res.data) {
+          if (typeof res.data.strokeCount === "number") setStrokeCount(res.data.strokeCount);
+          if (typeof res.data.strokeRateSPM === "number") setStrokeRate(res.data.strokeRateSPM);
+          if (typeof res.data.armTurnoverSPM === "number") setArmTurnover(res.data.armTurnoverSPM);
+          if (typeof res.data.dynamicVelocityMs === "number") setDynamicVelocity(res.data.dynamicVelocityMs);
+        }
+      })
+      .catch(() => {});
+
     const handleConnect = () => {
       setConnected(true);
       setSystemStatus((prev) => ({ ...prev, connected: true }));
@@ -262,7 +300,21 @@ export function useTelemetry() {
 
       setStrokeCount(strokeCountRef.current);
       setTurnCandidateCount(turnCandidateCountRef.current);
-      setStrokeRate(strokeTimestampsRef.current.length);
+
+      const activeArmTurnover = strokeTimestampsRef.current.length;
+      // Cycle cadence: 1 full swimming cycle = 2 arm stroke entries
+      const cycleCadence = Math.round(activeArmTurnover / 2);
+      setArmTurnover(activeArmTurnover);
+      setStrokeRate(cycleCadence);
+
+      // Compute dynamic intra-cycle velocity from latest IMU acceleration surge
+      const latestPoint = buf.newSwimmer2Points[buf.newSwimmer2Points.length - 1];
+      const accel = latestPoint?.leftAccel || latestPoint?.rightAccel || 1.0;
+      const baseVel = cycleCadence > 0 ? (cycleCadence * 1.35) / 60 : 0.85;
+      const surge = Math.max(-0.35, Math.min(0.75, (accel - 1.0) * 0.42));
+      const dynV = Math.max(0.15, Number((baseVel + surge).toFixed(2)));
+      setDynamicVelocity(dynV);
+
       setLastUpdated(buf.lastTime);
 
       setSystemStatus((prev) => ({
@@ -307,6 +359,8 @@ export function useTelemetry() {
     strokeCount,
     turnCandidateCount,
     strokeRate,
+    armTurnover,
+    dynamicVelocity,
     lastUpdated,
     systemStatus,
   };

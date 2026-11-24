@@ -88,10 +88,12 @@ export interface KinematicsData {
   swimmerId: number;
   strokeCount: number;
   strokeRateSPM: number;
+  armTurnoverSPM?: number;
   turnCandidateCount: number;
   laps: number;
   estimatedDistanceMeters: number;
   estimatedVelocityMs: number;
+  dynamicVelocityMs?: number;
   poolLengthMeters: number;
   isEstimate: boolean;
   timestamp: string;

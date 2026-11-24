@@ -21,6 +21,8 @@ export interface TelemetryContextType {
   strokeCount: number;
   turnCandidateCount: number;
   strokeRate: number;
+  armTurnover: number;
+  dynamicVelocity: number;
   strokeLengthCalibration: number | null;
   setStrokeLengthCalibration: (val: number | null) => void;
   chartWindowPoints: number;

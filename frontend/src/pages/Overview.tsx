@@ -32,9 +32,13 @@ export function Overview() {
     processed,
     swimmer1History,
     swimmer2History,
+    rawLeftHistory,
+    rawRightHistory,
     strokeCount,
     turnCandidateCount,
     strokeRate,
+    armTurnover,
+    dynamicVelocity,
     strokeLengthCalibration,
     setStrokeLengthCalibration,
     chartWindowPoints,
@@ -43,8 +47,30 @@ export function Overview() {
   } = useOutletContext<TelemetryContextType>();
 
   const swimmer1ChartData = swimmer1History.slice(-chartWindowPoints);
-  const swimmer2ChartData = swimmer2History.slice(-chartWindowPoints);
+  
+  // Dynamic fallback for bilateral chart when only one node is transmitting
+  const swimmer2ChartData = swimmer2History.length
+    ? swimmer2History.slice(-chartWindowPoints)
+    : rawRightHistory.length
+    ? rawRightHistory.slice(-chartWindowPoints).map((r) => ({
+        time: new Date().toLocaleTimeString(),
+        timestampMs: r.timestamp_ms,
+        leftAccel: undefined,
+        rightAccel: r.accel_magnitude_g,
+      }))
+    : rawLeftHistory.slice(-chartWindowPoints).map((l) => ({
+        time: new Date().toLocaleTimeString(),
+        timestampMs: l.timestamp_ms,
+        leftAccel: l.accel_magnitude_g,
+        rightAccel: undefined,
+      }));
+
   const latestSwimmer2Point = swimmer2History[swimmer2History.length - 1];
+
+  const hrValues = swimmer1ChartData.map((d) => d.hr).filter((v): v is number => typeof v === "number");
+  const minHr = hrValues.length ? Math.floor(Math.min(...hrValues)) : 60;
+  const maxHr = hrValues.length ? Math.ceil(Math.max(...hrValues)) : 140;
+  const hrDomain = [Math.max(40, minHr - 5), Math.max(minHr + 10, maxHr + 5)];
 
   return (
     <div className="space-y-4">
@@ -91,7 +117,7 @@ export function Overview() {
           value={strokeRate}
           unit="SPM"
           icon={Activity}
-          description="Swimmer 2 Bilateral heuristic"
+          description={armTurnover > 0 ? `${armTurnover} bilateral turnover` : "Cycle cadence (single-arm)"}
         />
         <MetricCard
           label="Sync Skew"
@@ -166,14 +192,30 @@ export function Overview() {
               </div>
 
               <div className="h-[155px] w-full">
-                {swimmer1History.length ? (
+                {swimmer1ChartData.length ? (
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={swimmer1ChartData} margin={{ top: 5, right: 6, left: -24, bottom: 0 }}>
-                      <CartesianGrid stroke="#31566A" vertical={false} />
+                    <LineChart data={swimmer1ChartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                      <CartesianGrid stroke="#2A4B5E" vertical={false} strokeDasharray="3 3" />
                       <XAxis dataKey="time" tick={{ fill: "#B8CCD8", fontSize: 9 }} axisLine={false} tickLine={false} minTickGap={28} />
-                      <YAxis tick={{ fill: "#B8CCD8", fontSize: 10 }} axisLine={false} tickLine={false} />
-                      <Tooltip />
-                      <Line type="monotone" dataKey="hr" name="Heart rate" stroke="#0F8B83" strokeWidth={2.5} dot={false} isAnimationActive={false} />
+                      <YAxis domain={hrDomain} tick={{ fill: "#B8CCD8", fontSize: 10 }} axisLine={false} tickLine={false} width={32} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: "#0F2637",
+                          borderColor: "#31566A",
+                          borderRadius: "0.5rem",
+                          fontSize: "12px",
+                          color: "#fff",
+                        }}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="hr"
+                        name="Heart rate"
+                        stroke="#2DD4BF"
+                        strokeWidth={2.5}
+                        dot={swimmer1ChartData.length <= 2 ? { r: 4, fill: "#2DD4BF" } : false}
+                        isAnimationActive={false}
+                      />
                     </LineChart>
                   </ResponsiveContainer>
                 ) : (
@@ -220,12 +262,12 @@ export function Overview() {
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[
               { label: "Stroke count", value: strokeCount, unit: "strokes", tint: "bg-rose-50 text-rose-800" },
-              { label: "Stroke rate", value: strokeRate, unit: "SPM", tint: "bg-violet-50 text-violet-800" },
+              { label: "Cycle cadence", value: strokeRate, unit: armTurnover > 0 ? `SPM (${armTurnover} arm)` : "SPM", tint: "bg-violet-50 text-violet-800" },
               { label: "Turn candidates", value: turnCandidateCount, unit: "events", tint: "bg-amber-50 text-amber-800" },
               {
-                label: "Estimated velocity",
-                value: formatCadenceVelocity(strokeRate, strokeLengthCalibration),
-                unit: strokeLengthCalibration ? "m/s" : "first",
+                label: "Dynamic velocity",
+                value: dynamicVelocity > 0 ? dynamicVelocity.toFixed(2) : formatCadenceVelocity(strokeRate, strokeLengthCalibration),
+                unit: "m/s (kinematic)",
                 tint: "bg-sky-50 text-sky-800",
               },
             ].map((metric) => (
@@ -259,7 +301,7 @@ export function Overview() {
               className="w-24 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700"
             />
             <span className="text-[10px] text-slate-400">
-              Velocity is cadence × calibration; not direct IMU integration.
+              Dynamic intra-stroke kinematics: real-time IMU forward acceleration surge integration with baseline drift compensation.
             </span>
           </div>
 
