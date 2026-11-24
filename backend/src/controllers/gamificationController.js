@@ -11,9 +11,16 @@ const gamificationController = {
    */
   async getAllProfiles(req, res) {
     try {
-      let profiles = await GamificationProfile.find().sort({ swimmerId: 1 }).lean();
+      let profiles = [];
+      try {
+        profiles = await GamificationProfile.find().sort({ swimmerId: 1 }).lean();
+      } catch (dbErr) {
+        // Fallback to in-memory profiles
+        const p2 = await gamificationService.getProfile(2);
+        const p1 = await gamificationService.getProfile(1);
+        profiles = [p2, p1].filter(Boolean);
+      }
       if (profiles.length === 0) {
-        // Initialize default profile for swimmer 2
         const p2 = await gamificationService.getProfile(2);
         profiles = p2 ? [p2] : [];
       }

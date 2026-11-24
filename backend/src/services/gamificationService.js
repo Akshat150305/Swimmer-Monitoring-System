@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const GamificationProfile = require("../models/GamificationProfile");
 const Session = require("../models/Session");
 const socketService = require("./socketService");
@@ -52,6 +53,14 @@ const AVAILABLE_BADGES = [
 ];
 
 class GamificationService {
+  constructor() {
+    this.inMemoryProfiles = new Map();
+  }
+
+  isDbConnected() {
+    return mongoose.connection.readyState === 1;
+  }
+
   calculateSessionXP(session) {
     const m = session.metrics || {};
     let xp = 50; // Base completion reward
@@ -98,36 +107,73 @@ class GamificationService {
     };
   }
 
+  _createDefaultProfile(swimmerId) {
+    return {
+      swimmerId: Number(swimmerId),
+      athleteName: `Swimmer ${swimmerId}`,
+      rankTitle: "Pool Rookie",
+      level: 1,
+      totalXP: 0,
+      currentLevelXP: 0,
+      nextLevelXP: 100,
+      totalDistanceMeters: 0,
+      totalDurationSeconds: 0,
+      totalSessions: 0,
+      streakDays: 0,
+      badges: [],
+      personalRecords: {
+        longestDistanceMeters: 0,
+        maxVelocityMs: 0,
+        bestSymmetryScore: 0,
+        highestCadenceSPM: 0,
+        longestDurationSeconds: 0,
+      },
+    };
+  }
+
   async getProfile(swimmerId = 2) {
     const sId = Number(swimmerId);
-    let profile = await GamificationProfile.findOne({ swimmerId: sId });
 
-    if (!profile) {
-      profile = await this.recalculateProfile(sId);
+    if (this.isDbConnected()) {
+      try {
+        let profile = await GamificationProfile.findOne({ swimmerId: sId });
+        if (!profile) {
+          profile = await this.recalculateProfile(sId);
+        }
+        if (profile) {
+          const obj = profile.toObject ? profile.toObject() : profile;
+          this.inMemoryProfiles.set(sId, obj);
+          return obj;
+        }
+      } catch (err) {
+        console.warn("[GAMIFICATION] DB find profile failed, using memory:", err.message);
+      }
     }
 
-    return profile ? profile.toObject() : null;
+    let memProfile = this.inMemoryProfiles.get(sId);
+    if (!memProfile) {
+      memProfile = this._createDefaultProfile(sId);
+      this.inMemoryProfiles.set(sId, memProfile);
+    }
+    return memProfile;
   }
 
   async evaluateSession(session) {
     if (!session || !session.swimmerId) return null;
     const sId = Number(session.swimmerId);
 
-    let profile = await GamificationProfile.findOne({ swimmerId: sId });
+    let profile = await this.getProfile(sId);
     if (!profile) {
-      profile = new GamificationProfile({
-        swimmerId: sId,
-        athleteName: session.athleteName || `Swimmer ${sId}`,
-      });
+      profile = this._createDefaultProfile(sId);
     }
 
     const m = session.metrics || {};
     const earnedXP = this.calculateSessionXP(session);
 
-    profile.totalXP += earnedXP;
-    profile.totalSessions += 1;
-    profile.totalDistanceMeters += m.totalDistanceMeters || session.totalDistance || 0;
-    profile.totalDurationSeconds += session.durationSeconds || 0;
+    profile.totalXP = (profile.totalXP || 0) + earnedXP;
+    profile.totalSessions = (profile.totalSessions || 0) + 1;
+    profile.totalDistanceMeters = (profile.totalDistanceMeters || 0) + (m.totalDistanceMeters || session.totalDistance || 0);
+    profile.totalDurationSeconds = (profile.totalDurationSeconds || 0) + (session.durationSeconds || 0);
 
     // Recalculate level
     const levelInfo = this.calculateLevelInfo(profile.totalXP);
@@ -137,53 +183,49 @@ class GamificationService {
     profile.nextLevelXP = levelInfo.nextLevelXP;
 
     // Evaluate Personal Records (PRs)
+    profile.personalRecords = profile.personalRecords || {};
     const dist = m.totalDistanceMeters || session.totalDistance || 0;
     const vel = m.avgVelocity || session.averageVelocity || 0;
     const symm = m.symmetryScore || 0;
     const cadence = m.avgStrokeRate || 0;
     const dur = session.durationSeconds || 0;
 
-    if (dist > profile.personalRecords.longestDistanceMeters) {
+    if (dist > (profile.personalRecords.longestDistanceMeters || 0)) {
       profile.personalRecords.longestDistanceMeters = dist;
     }
-    if (vel > profile.personalRecords.maxVelocityMs) {
+    if (vel > (profile.personalRecords.maxVelocityMs || 0)) {
       profile.personalRecords.maxVelocityMs = Number(vel.toFixed(2));
     }
-    if (symm > profile.personalRecords.bestSymmetryScore) {
+    if (symm > (profile.personalRecords.bestSymmetryScore || 0)) {
       profile.personalRecords.bestSymmetryScore = symm;
     }
-    if (cadence > profile.personalRecords.highestCadenceSPM) {
+    if (cadence > (profile.personalRecords.highestCadenceSPM || 0)) {
       profile.personalRecords.highestCadenceSPM = cadence;
     }
-    if (dur > profile.personalRecords.longestDurationSeconds) {
+    if (dur > (profile.personalRecords.longestDurationSeconds || 0)) {
       profile.personalRecords.longestDurationSeconds = dur;
     }
 
     // Evaluate Achievement Badges
+    profile.badges = profile.badges || [];
     const existingBadgeIds = new Set(profile.badges.map((b) => b.badgeId));
     const newBadges = [];
 
-    // Badge 1: First Splash
     if (!existingBadgeIds.has("first_splash") && profile.totalSessions >= 1) {
       newBadges.push(AVAILABLE_BADGES.find((b) => b.badgeId === "first_splash"));
     }
-    // Badge 2: 1K Club
     if (!existingBadgeIds.has("centurion_1k") && profile.totalDistanceMeters >= 1000) {
       newBadges.push(AVAILABLE_BADGES.find((b) => b.badgeId === "centurion_1k"));
     }
-    // Badge 3: Symmetry Master
     if (!existingBadgeIds.has("symmetry_master") && symm >= 95) {
       newBadges.push(AVAILABLE_BADGES.find((b) => b.badgeId === "symmetry_master"));
     }
-    // Badge 4: Speed Demon
     if (!existingBadgeIds.has("speed_demon") && vel >= 1.6) {
       newBadges.push(AVAILABLE_BADGES.find((b) => b.badgeId === "speed_demon"));
     }
-    // Badge 5: Iron Swimmer
     if (!existingBadgeIds.has("iron_swimmer") && dur >= 900) {
       newBadges.push(AVAILABLE_BADGES.find((b) => b.badgeId === "iron_swimmer"));
     }
-    // Badge 6: High Tempo
     if (!existingBadgeIds.has("high_tempo") && cadence >= 40) {
       newBadges.push(AVAILABLE_BADGES.find((b) => b.badgeId === "high_tempo"));
     }
@@ -201,50 +243,82 @@ class GamificationService {
     }
 
     profile.lastWorkoutDate = new Date();
-    await profile.save();
+    profile.updatedAt = new Date();
 
-    const result = profile.toObject();
+    // Cache in memory
+    this.inMemoryProfiles.set(sId, profile);
+
+    // Save in DB if connected
+    if (this.isDbConnected()) {
+      try {
+        let dbDoc = await GamificationProfile.findOne({ swimmerId: sId });
+        if (!dbDoc) {
+          dbDoc = new GamificationProfile(profile);
+        } else {
+          Object.assign(dbDoc, profile);
+        }
+        await dbDoc.save();
+      } catch (err) {
+        console.warn("[GAMIFICATION] DB save failed during evaluateSession:", err.message);
+      }
+    }
+
     socketService.broadcast("gamification:updated", {
       swimmerId: sId,
       earnedXP,
-      profile: result,
+      profile,
       newBadges,
     });
 
-    return { profile: result, earnedXP, newBadges };
+    return { profile, earnedXP, newBadges };
   }
 
   async recalculateProfile(swimmerId = 2) {
     const sId = Number(swimmerId);
-    const sessions = await Session.find({ swimmerId: sId, status: "completed" }).sort({ startedAt: 1 });
 
-    let profile = await GamificationProfile.findOne({ swimmerId: sId });
-    if (!profile) {
-      profile = new GamificationProfile({
-        swimmerId: sId,
-        athleteName: sessions.length > 0 ? sessions[0].athleteName : `Swimmer ${sId}`,
-      });
-    } else {
-      profile.totalXP = 0;
-      profile.totalSessions = 0;
-      profile.totalDistanceMeters = 0;
-      profile.totalDurationSeconds = 0;
-      profile.badges = [];
-      profile.personalRecords = {
-        longestDistanceMeters: 0,
-        maxVelocityMs: 0,
-        bestSymmetryScore: 0,
-        highestCadenceSPM: 0,
-        longestDurationSeconds: 0,
-      };
+    if (this.isDbConnected()) {
+      try {
+        const sessions = await Session.find({ swimmerId: sId, status: "completed" }).sort({ startedAt: 1 });
+        let profile = await GamificationProfile.findOne({ swimmerId: sId });
+        if (!profile) {
+          profile = new GamificationProfile({
+            swimmerId: sId,
+            athleteName: sessions.length > 0 ? sessions[0].athleteName : `Swimmer ${sId}`,
+          });
+        } else {
+          profile.totalXP = 0;
+          profile.totalSessions = 0;
+          profile.totalDistanceMeters = 0;
+          profile.totalDurationSeconds = 0;
+          profile.badges = [];
+          profile.personalRecords = {
+            longestDistanceMeters: 0,
+            maxVelocityMs: 0,
+            bestSymmetryScore: 0,
+            highestCadenceSPM: 0,
+            longestDurationSeconds: 0,
+          };
+        }
+
+        for (const session of sessions) {
+          await this.evaluateSession(session);
+        }
+
+        const updated = await GamificationProfile.findOne({ swimmerId: sId });
+        if (updated) {
+          const obj = updated.toObject();
+          this.inMemoryProfiles.set(sId, obj);
+          return obj;
+        }
+      } catch (err) {
+        console.warn("[GAMIFICATION] DB recalculate failed:", err.message);
+      }
     }
 
-    for (const session of sessions) {
-      await this.evaluateSession(session);
-    }
-
-    const updated = await GamificationProfile.findOne({ swimmerId: sId });
-    return updated || profile;
+    // In-memory recalculation
+    const profile = this._createDefaultProfile(sId);
+    this.inMemoryProfiles.set(sId, profile);
+    return profile;
   }
 }
 

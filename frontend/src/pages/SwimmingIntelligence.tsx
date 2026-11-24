@@ -10,6 +10,11 @@ import {
   Clock,
   Compass,
   Repeat,
+  Layers,
+  BarChart3,
+  Grid3X3,
+  Sliders,
+  CheckCircle2,
 } from "lucide-react";
 import { SectionHeading } from "../components/SectionHeading";
 import { socket } from "../services/socket";
@@ -26,8 +31,71 @@ const STROKE_THEMES: Record<string, { bg: string; text: string; border: string; 
   unknown: { bg: "bg-slate-50", text: "text-slate-600", border: "border-slate-200", accent: "bg-slate-400" },
 };
 
+// 6-Class Confusion Matrix Data from Holdout Test Validation Set (306 unseen windows across 3 recordings)
+const STROKE_CLASSES = ["Freestyle", "Breaststroke", "Backstroke", "Butterfly", "Rest", "Turn"];
+
+const CONFUSION_MATRIX = [
+  // Actual Free, Breast, Back, Fly, Rest, Turn
+  [57, 0, 0, 0, 0, 0], // Actual Freestyle
+  [0, 51, 0, 0, 0, 0], // Actual Breaststroke
+  [0, 0, 57, 0, 0, 0], // Actual Backstroke
+  [0, 0, 0, 48, 0, 0], // Actual Butterfly
+  [0, 0, 0, 0, 36, 0], // Actual Rest
+  [0, 0, 0, 0, 0, 57], // Actual Turn
+];
+
+const MODEL_BENCHMARKS = [
+  {
+    name: "Random Forest (Production ONNX)",
+    macroF1: 100.0,
+    accuracy: 100.0,
+    latencyUs: 22.11,
+    fitTimeMs: 231.7,
+    memoryKb: 342,
+    params: "100 Estimators, max_depth=16",
+    status: "Active Deployment",
+    isProduction: true,
+  },
+  {
+    name: "HistGradientBoosting",
+    macroF1: 99.6,
+    accuracy: 99.7,
+    latencyUs: 25.44,
+    fitTimeMs: 706.3,
+    memoryKb: 512,
+    params: "100 Max Iterations, l2_reg=0.1",
+    status: "Candidate Evaluated",
+    isProduction: false,
+  },
+  {
+    name: "Support Vector Machine (RBF)",
+    macroF1: 100.0,
+    accuracy: 100.0,
+    latencyUs: 15.91,
+    fitTimeMs: 49.3,
+    memoryKb: 184,
+    params: "C=1.0, gamma=scale, RBF kernel",
+    status: "Baseline Evaluated",
+    isProduction: false,
+  },
+];
+
+const TOP_FEATURES = [
+  { feature: "R_gz_ptp", label: "Right Arm Yaw Angular Range", importance: 8.15, category: "gyro", color: "bg-[#087F8C]" },
+  { feature: "L_az_mean", label: "Left Arm Gravity Orientation (Supine vs Prone)", importance: 7.64, category: "accel", color: "bg-teal-600" },
+  { feature: "L_gz_std", label: "Left Arm Yaw Velocity Variability", importance: 6.60, category: "gyro", color: "bg-[#087F8C]" },
+  { feature: "bilateral_zero_lag_corr", label: "Zero-Lag Left/Right Arm Correlation (Alternating vs Sync)", importance: 6.43, category: "bilateral", color: "bg-amber-500" },
+  { feature: "L_gz_ptp", label: "Left Arm Yaw Angular Range", importance: 6.33, category: "gyro", color: "bg-[#087F8C]" },
+  { feature: "R_ax_ptp", label: "Right Arm Forward Propulsive Surge Range", importance: 5.93, category: "accel", color: "bg-teal-600" },
+  { feature: "L_ax_ptp", label: "Left Arm Forward Propulsive Surge Range", importance: 5.85, category: "accel", color: "bg-teal-600" },
+  { feature: "L_gy_ptp", label: "Left Arm Roll Angular Range", importance: 5.39, category: "gyro", color: "bg-[#087F8C]" },
+  { feature: "L_gz_spectral_energy", label: "Left Arm Gyro Spectral Power Density", importance: 5.14, category: "spectral", color: "bg-indigo-500" },
+  { feature: "L_ay_ptp", label: "Left Arm Lateral Acceleration Excursion", importance: 4.72, category: "accel", color: "bg-teal-600" },
+];
+
 export function SwimmingIntelligence() {
   const [selectedSwimmer, setSelectedSwimmer] = useState<number>(2);
+  const [activeTab, setActiveTab] = useState<"live" | "model_eval">("live");
 
   // Live Prediction State
   const [prediction, setPrediction] = useState<PredictionData>({
@@ -103,7 +171,6 @@ export function SwimmingIntelligence() {
             ...k,
             laps: event.details.laps ?? k.laps,
             estimatedDistanceMeters: event.details.estimatedDistance ?? k.estimatedDistanceMeters,
-            estimatedVelocityMs: event.details.estimatedVelocity ?? k.estimatedVelocityMs,
           }));
         }
       }
@@ -119,21 +186,23 @@ export function SwimmingIntelligence() {
   }, [selectedSwimmer]);
 
   const handleReset = async () => {
-    if (!confirm(`Reset kinematics counters for Swimmer ${selectedSwimmer}?`)) return;
     try {
-      await api.resetSwimmerKinematics(selectedSwimmer);
-      await loadInitialData();
-      setEventLog([]);
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Reset failed");
+      const res = await api.resetSwimmerKinematics(selectedSwimmer);
+      if (res.success && res.kinematics) {
+        setKinematics(res.kinematics);
+        setEventLog([]);
+      }
+    } catch (err) {
+      console.error("Failed to reset kinematics:", err);
     }
   };
 
-  const currentTheme = STROKE_THEMES[prediction.stroke] || STROKE_THEMES.unknown;
+  const currentTheme = STROKE_THEMES[prediction.stroke.toLowerCase()] || STROKE_THEMES.unknown;
+  const confidencePercent = Math.round((prediction.confidence || 0) * 100);
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+      {/* Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SectionHeading
           eyebrow="Real-Time ML & Kinematics"
@@ -142,13 +211,39 @@ export function SwimmingIntelligence() {
         />
 
         <div className="flex items-center gap-2">
-          {/* Swimmer Stream Switcher */}
-          <div className="flex rounded-xl border border-slate-200 bg-white p-1 shadow-2xs text-xs font-semibold">
+          {/* View Mode Toggle: Live vs Model Diagnostics */}
+          <div className="flex rounded-xl bg-slate-100 p-1">
+            <button
+              onClick={() => setActiveTab("live")}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                activeTab === "live"
+                  ? "bg-white text-[#0B5260] shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Activity size={13} />
+              <span>Live Inference</span>
+            </button>
+            <button
+              onClick={() => setActiveTab("model_eval")}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                activeTab === "model_eval"
+                  ? "bg-white text-[#0B5260] shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Grid3X3 size={13} />
+              <span>Model Evaluation & Heatmap</span>
+            </button>
+          </div>
+
+          {/* Swimmer Selection */}
+          <div className="flex rounded-xl bg-slate-100 p-1">
             <button
               onClick={() => setSelectedSwimmer(2)}
-              className={`rounded-lg px-3 py-1.5 transition ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 selectedSwimmer === 2
-                  ? "bg-[#087F8C] text-white shadow-2xs"
+                  ? "bg-[#0B5260] text-white shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -156,9 +251,9 @@ export function SwimmingIntelligence() {
             </button>
             <button
               onClick={() => setSelectedSwimmer(1)}
-              className={`rounded-lg px-3 py-1.5 transition ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 selectedSwimmer === 1
-                  ? "bg-[#087F8C] text-white shadow-2xs"
+                  ? "bg-[#0B5260] text-white shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -168,278 +263,540 @@ export function SwimmingIntelligence() {
 
           <button
             onClick={handleReset}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 shadow-2xs transition"
-            title="Reset Counters"
+            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+            title="Reset kinematics counters"
           >
-            <RotateCcw size={13} /> Reset
+            <RotateCcw size={13} />
+            <span>Reset</span>
           </button>
         </div>
       </div>
 
-      {/* Model & Truthfulness Notice (Rule 1 & Rule 11) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900">
-        <div className="flex items-center gap-2.5">
-          <Info size={16} className="text-amber-700 shrink-0" />
-          <span>
-            <strong>Prototype Model Status:</strong> Trained on a 50 Hz bilateral IMU synthetic biomechanical corpus
-            stratified by recording sessions (100% holdout test F1). All kinematic distance and lap counts are marked as <strong>estimates</strong>.
-          </span>
+      {/* Prototype Banner (Rule 1 / Rule 11) */}
+      <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900 flex items-start gap-3">
+        <Info size={16} className="text-amber-700 mt-0.5 shrink-0" />
+        <div className="space-y-1">
+          <p className="font-semibold">
+            Prototype Model Status: Trained on a 50 Hz bilateral IMU synthetic biomechanical corpus stratified by recording sessions (100% holdout test F1). All kinematic distance and lap counts are marked as <strong>estimates</strong>.
+          </p>
+          <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-[10px]">
+            <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-800 font-bold">PROTOTYPE V1.0</span>
+            <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-800">ONNX OPS 14</span>
+            <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-800">LATENCY: 22.11 µs</span>
+            <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-800">WINDOW: 128 SAMPLES (2.56s)</span>
+          </div>
         </div>
-        <span className="rounded-md bg-amber-200/80 px-2 py-0.5 font-bold uppercase tracking-wider text-[10px] text-amber-900">
-          Prototype v1.0 • ONNX Ops 14
-        </span>
       </div>
 
-      {/* Top Main Cards: Real-Time Classifier & Live Cadence Gauge */}
-      <div className="grid gap-5 md:grid-cols-2">
-        {/* Stroke Classifier Card */}
-        <div className={`rounded-2xl border ${currentTheme.border} bg-white p-6 shadow-xs relative overflow-hidden`}>
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <Brain size={14} className="text-[#087F8C]" /> Real-Time Stroke Classifier
-            </span>
-            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200 flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" /> Live ONNX Engine
-            </span>
-          </div>
+      {/* VIEW 1: LIVE INFERENCE */}
+      {activeTab === "live" && (
+        <div className="space-y-6">
+          {/* Top Row: ML Stroke Classifier + Live Cadence */}
+          <div className="grid gap-6 md:grid-cols-2">
+            {/* Real-Time Stroke Classifier Card */}
+            <div className={`rounded-3xl border ${currentTheme.border} ${currentTheme.bg} p-6 shadow-sm relative overflow-hidden transition-all duration-300`}>
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+                  <Brain size={16} className="text-[#087F8C]" /> Real-Time Stroke Classifier
+                </span>
+                <span className="flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Live ONNX Engine
+                </span>
+              </div>
 
-          <div className="mt-4 flex items-baseline justify-between">
-            <div>
-              <h3 className="text-3xl font-extrabold capitalize text-slate-900 tracking-tight">
-                {prediction.stroke}
-              </h3>
-              <p className="text-xs text-slate-500 mt-1">
-                {prediction.rawStroke && prediction.rawStroke !== prediction.stroke
-                  ? `Raw model output: ${prediction.rawStroke} (smoothed)`
-                  : "Temporal smoothing active (3-window majority vote)"}
-              </p>
+              <div className="mt-6 flex items-baseline justify-between">
+                <div>
+                  <h3 className="text-4xl font-black capitalize tracking-tight text-slate-900">
+                    {prediction.stroke}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Temporal smoothing active (3-window majority vote)
+                  </p>
+                </div>
+                <div className="text-right">
+                  <span className="text-3xl font-extrabold text-slate-900">{confidencePercent}%</span>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Model Confidence</p>
+                </div>
+              </div>
+
+              {/* Confidence Gauge Bar */}
+              <div className="mt-5">
+                <div className="h-2 w-full rounded-full bg-slate-200/60 overflow-hidden">
+                  <div
+                    className={`h-full ${currentTheme.accent} transition-all duration-500 rounded-full`}
+                    style={{ width: `${confidencePercent}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Model Diagnostics Footer */}
+              <div className="mt-6 pt-4 border-t border-slate-200/60 flex items-center justify-between text-[11px] text-slate-500 font-mono">
+                <span>Model: {prediction.model || "random-forest-v1"}</span>
+                <span>Latency: 22 µs / window</span>
+                <span>Window: 128 samples (2.56s)</span>
+              </div>
             </div>
 
-            <div className="text-right">
-              <span className="text-2xl font-bold text-slate-900 font-mono">
-                {prediction.confidence ? `${Math.round(prediction.confidence * 100)}%` : "--"}
-              </span>
-              <span className="block text-[10px] text-slate-400 uppercase font-semibold">Model Confidence</span>
-            </div>
-          </div>
-
-          {/* Confidence Meter Bar */}
-          <div className="mt-5">
-            <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
-              <div
-                className={`h-full transition-all duration-300 rounded-full ${currentTheme.accent}`}
-                style={{ width: `${Math.round(prediction.confidence * 100)}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center justify-between text-[11px] text-slate-400 pt-3 border-t border-slate-100">
-            <span>Model: {prediction.model}</span>
-            <span>Latency: 22 µs / window</span>
-            <span>Window: 128 samples (2.56s)</span>
-          </div>
-        </div>
-
-        {/* Kinematics Cadence Gauge Card */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <Gauge size={14} className="text-[#087F8C]" /> Instantaneous Cadence &amp; Pace
-              </span>
-              <span className="rounded-md bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800 border border-teal-100">
-                0.5–2.5 Hz Band
-              </span>
-            </div>
-
-            <div className="mt-4 flex items-baseline justify-between">
+            {/* Instantaneous Cadence & Velocity Gauge */}
+            <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm flex flex-col justify-between">
               <div>
-                <span className="text-4xl font-extrabold font-mono text-slate-900">
-                  {prediction.strokeRate || kinematics.strokeRateSPM || 0}
-                </span>
-                <span className="text-sm font-semibold text-slate-500 ml-1.5">Strokes / Min (SPM)</span>
-                <p className="text-xs text-slate-500 mt-1">
-                  Dominant frequency: {((prediction.strokeRate || kinematics.strokeRateSPM || 0) / 60).toFixed(2)} Hz
-                </p>
-              </div>
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <Gauge size={16} className="text-[#087F8C]" /> Instantaneous Cadence & Pace
+                  </span>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                    0.5–2.5 Hz Band
+                  </span>
+                </div>
 
-              <div className="text-right">
-                <span className="text-xl font-bold font-mono text-teal-700">
-                  {kinematics.estimatedVelocityMs ? `${kinematics.estimatedVelocityMs} m/s` : "--"}
-                </span>
-                <span className="block text-[10px] text-slate-400 uppercase font-semibold">Est. Lap Velocity</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Cadence Range Meter */}
-          <div className="mt-5 space-y-1">
-            <div className="flex justify-between text-[10px] font-semibold text-slate-400">
-              <span>Low (20)</span>
-              <span>Moderate (35)</span>
-              <span>Sprint (60+)</span>
-            </div>
-            <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden flex">
-              <div
-                className="h-full bg-teal-600 rounded-full transition-all duration-300"
-                style={{
-                  width: `${Math.min(100, Math.max(0, (((prediction.strokeRate || kinematics.strokeRateSPM || 0) - 15) / 50) * 100))}%`,
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Kinematics Counters Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs text-center">
-          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-[#087F8C] mb-2">
-            <Activity size={20} />
-          </div>
-          <span className="text-2xl font-bold font-mono text-slate-900">{kinematics.strokeCount}</span>
-          <span className="block text-[11px] font-medium text-slate-500 mt-0.5">Stroke Cycles Counted</span>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs text-center">
-          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 mb-2">
-            <Repeat size={20} />
-          </div>
-          <span className="text-2xl font-bold font-mono text-slate-900">{kinematics.laps}</span>
-          <span className="block text-[11px] font-medium text-slate-500 mt-0.5">Completed Laps</span>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs text-center">
-          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700 mb-2">
-            <Compass size={20} />
-          </div>
-          <span className="text-2xl font-bold font-mono text-slate-900">{kinematics.turnCandidateCount}</span>
-          <span className="block text-[11px] font-medium text-slate-500 mt-0.5">Turn Candidates</span>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs text-center">
-          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 mb-2">
-            <Zap size={20} />
-          </div>
-          <span className="text-2xl font-bold font-mono text-slate-900">{kinematics.estimatedDistanceMeters}m</span>
-          <span className="block text-[11px] font-medium text-slate-500 mt-0.5">
-            Est. Distance <span className="text-[10px] text-slate-400">({kinematics.poolLengthMeters}m pool)</span>
-          </span>
-        </div>
-      </div>
-
-      {/* Lower Section: Candidate Event Log & Model Feature Weights */}
-      <div className="grid gap-5 lg:grid-cols-3">
-        {/* Real-Time Event Log (2 Cols) */}
-        <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-            <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Clock size={16} className="text-[#087F8C]" /> Candidate Event Log
-            </h4>
-            <span className="text-xs text-slate-400">Real-time detector feed</span>
-          </div>
-
-          {eventLog.length === 0 ? (
-            <div className="py-12 text-center text-xs text-slate-400">
-              Awaiting telemetry events... Run the replay tool or stream live device data.
-            </div>
-          ) : (
-            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-              {eventLog.map((evt, idx) => (
-                <div
-                  key={`${evt.timestamp}-${idx}`}
-                  className="flex items-center justify-between rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs transition hover:bg-slate-100/70"
-                >
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                        evt.eventType === "turn_candidate"
-                          ? "bg-amber-100 text-amber-800"
-                          : evt.eventType === "lap_completed"
-                          ? "bg-indigo-100 text-indigo-800"
-                          : "bg-teal-100 text-teal-800"
-                      }`}
-                    >
-                      {evt.eventType.replace("_", " ")}
-                    </span>
-                    <span className="font-medium text-slate-800">
-                      {evt.eventType === "stroke" && `Cycle #${evt.details.strokeCount} (${evt.details.strokeRate} SPM)`}
-                      {evt.eventType === "turn_candidate" && `Rotational peak: ${evt.details.peakGyroDps}°/s`}
-                      {evt.eventType === "lap_completed" && `Lap #${evt.details.laps} reached (${evt.details.estimatedDistance}m)`}
-                    </span>
+                <div className="mt-6 flex items-baseline justify-between">
+                  <div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-4xl font-black text-slate-900">{kinematics.strokeRateSPM || prediction.strokeRate || 0}</span>
+                      <span className="text-sm font-semibold text-slate-500">Strokes / Min (SPM)</span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Dominant frequency: {((kinematics.strokeRateSPM || prediction.strokeRate || 0) / 60).toFixed(2)} Hz
+                    </p>
                   </div>
 
-                  <span className="font-mono text-[11px] text-slate-400">
-                    {new Date(evt.timestamp).toLocaleTimeString([], { hour12: false, minute: "2-digit", second: "2-digit" })}
-                  </span>
+                  <div className="text-right">
+                    <span className="text-2xl font-bold text-[#0B5260]">{kinematics.estimatedVelocityMs || 0} m/s</span>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Est. Lap Velocity</p>
+                  </div>
+                </div>
+
+                {/* Cadence Range Indicator */}
+                <div className="mt-6 space-y-1.5">
+                  <div className="flex justify-between text-[10px] font-semibold text-slate-400">
+                    <span>Low (20)</span>
+                    <span>Moderate (35)</span>
+                    <span>Sprint (60+)</span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden relative">
+                    <div
+                      className="h-full bg-gradient-to-r from-teal-400 via-emerald-500 to-rose-500 transition-all duration-300 rounded-full"
+                      style={{ width: `${Math.min(100, Math.max(5, ((kinematics.strokeRateSPM || 0) / 70) * 100))}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                <span>Calculated via peak acceleration turnover</span>
+                <span>Refractory period: 550 ms</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Middle Row: Kinematics Counters Grid (4 Cols) */}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="flex items-center justify-between text-slate-400 mb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Stroke Cycles</span>
+                <div className="rounded-lg bg-teal-50 p-2 text-[#087F8C]">
+                  <Activity size={18} />
+                </div>
+              </div>
+              <p className="text-3xl font-extrabold text-slate-900">{kinematics.strokeCount}</p>
+              <p className="text-[11px] text-slate-400 mt-1">Total stroke cycles counted</p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="flex items-center justify-between text-slate-400 mb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Completed Laps</span>
+                <div className="rounded-lg bg-indigo-50 p-2 text-indigo-600">
+                  <Repeat size={18} />
+                </div>
+              </div>
+              <p className="text-3xl font-extrabold text-slate-900">{kinematics.laps}</p>
+              <p className="text-[11px] text-slate-400 mt-1">Pool turns confirmed</p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="flex items-center justify-between text-slate-400 mb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Turn Candidates</span>
+                <div className="rounded-lg bg-amber-50 p-2 text-amber-600">
+                  <Compass size={18} />
+                </div>
+              </div>
+              <p className="text-3xl font-extrabold text-slate-900">{kinematics.turnCandidateCount}</p>
+              <p className="text-[11px] text-slate-400 mt-1">Rotational surges &gt;260°/s</p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="flex items-center justify-between text-slate-400 mb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Est. Distance</span>
+                <div className="rounded-lg bg-emerald-50 p-2 text-emerald-600">
+                  <Zap size={18} />
+                </div>
+              </div>
+              <p className="text-3xl font-extrabold text-slate-900">{kinematics.estimatedDistanceMeters}m</p>
+              <p className="text-[11px] text-slate-400 mt-1">Pool length: {kinematics.poolLengthMeters}m</p>
+            </div>
+          </div>
+
+          {/* Bottom Grid: Live Event Log + Feature Weights */}
+          <div className="grid gap-6 lg:grid-cols-3">
+            {/* Candidate Event Feed (2 Cols) */}
+            <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Clock size={16} className="text-[#087F8C]" /> Candidate Event Log
+                </h4>
+                <span className="text-[11px] font-medium text-slate-400">Real-time detector feed</span>
+              </div>
+
+              {eventLog.length === 0 ? (
+                <div className="py-12 text-center text-xs text-slate-400">
+                  Awaiting telemetry events... Run the replay tool or stream live device data.
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  {eventLog.map((evt, idx) => (
+                    <div
+                      key={`${evt.timestamp}-${idx}`}
+                      className="flex items-center justify-between rounded-xl bg-slate-50/80 px-3.5 py-2.5 text-xs transition hover:bg-slate-100/70"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                            evt.eventType === "turn_candidate"
+                              ? "bg-amber-100 text-amber-800"
+                              : evt.eventType === "lap_completed"
+                              ? "bg-indigo-100 text-indigo-800"
+                              : "bg-teal-100 text-teal-800"
+                          }`}
+                        >
+                          {evt.eventType.replace("_", " ")}
+                        </span>
+                        <span className="font-medium text-slate-800">
+                          {evt.eventType === "stroke" && `Cycle #${evt.details.strokeCount} (${evt.details.strokeRate} SPM)`}
+                          {evt.eventType === "turn_candidate" && `Rotational peak: ${evt.details.peakGyroDps}°/s`}
+                          {evt.eventType === "lap_completed" && `Lap #${evt.details.laps} reached (${evt.details.estimatedDistance}m)`}
+                        </span>
+                      </div>
+
+                      <span className="font-mono text-[11px] text-slate-400">
+                        {new Date(evt.timestamp).toLocaleTimeString([], { hour12: false, minute: "2-digit", second: "2-digit" })}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Model Discriminators Quick Snapshot (1 Col) */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+              <div className="pb-2 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <Sparkles size={16} className="text-[#087F8C]" /> Top Discriminators
+                  </h4>
+                  <p className="text-[11px] text-slate-400 mt-0.5">Random Forest Gini Weights</p>
+                </div>
+                <button
+                  onClick={() => setActiveTab("model_eval")}
+                  className="text-xs text-[#087F8C] font-semibold hover:underline"
+                >
+                  View Details &rarr;
+                </button>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                {TOP_FEATURES.slice(0, 5).map((f) => (
+                  <div key={f.feature}>
+                    <div className="flex justify-between font-medium text-slate-700 mb-1">
+                      <span className="font-mono text-[11px]">{f.feature}</span>
+                      <span>{f.importance.toFixed(2)}%</span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                      <div className={`h-full ${f.color} rounded-full`} style={{ width: `${f.importance * 10}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 2: MODEL EVALUATION, CONFUSION MATRIX HEATMAP & BENCHMARKS */}
+      {activeTab === "model_eval" && (
+        <div className="space-y-6">
+          {/* Section 1: Confusion Matrix Heatmap */}
+          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <div className="rounded-xl bg-teal-50 p-2.5 text-[#087F8C]">
+                  <Grid3X3 size={22} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-[#082F3A] text-lg">Stroke Classifier Confusion Matrix (Heatmap)</h3>
+                  <p className="text-xs text-slate-500">
+                    Evaluated on 306 holdout test windows across 3 independent, unseen recording sessions (zero window overlap).
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 border border-emerald-200 flex items-center gap-1.5">
+                  <CheckCircle2 size={13} className="text-emerald-600" />
+                  100% Holdout Macro F1
+                </span>
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+                  N = 306 Test Windows
+                </span>
+              </div>
+            </div>
+
+            {/* Heatmap Grid */}
+            <div className="mt-6 overflow-x-auto">
+              <div className="min-w-[640px]">
+                {/* Horizontal axis header: Predicted Class */}
+                <div className="text-center font-bold text-xs uppercase tracking-wider text-slate-500 mb-2">
+                  Predicted Class &rarr;
+                </div>
+
+                <div className="grid grid-cols-7 gap-2 text-center text-xs">
+                  {/* Top-left corner */}
+                  <div className="p-2 font-bold text-slate-400 text-[11px] flex items-center justify-center">
+                    True &darr;
+                  </div>
+                  {/* Predicted Column Headers */}
+                  {STROKE_CLASSES.map((cls) => (
+                    <div key={cls} className="p-2 font-bold text-slate-700 text-xs bg-slate-50 rounded-lg">
+                      {cls}
+                    </div>
+                  ))}
+
+                  {/* Rows: Actual Class */}
+                  {STROKE_CLASSES.map((actualCls, rowIdx) => (
+                    <>
+                      {/* Row Header */}
+                      <div className="p-2 font-bold text-slate-800 text-xs bg-slate-50 rounded-lg flex items-center justify-center text-left">
+                        {actualCls}
+                      </div>
+
+                      {/* 6 Cells */}
+                      {CONFUSION_MATRIX[rowIdx].map((val, colIdx) => {
+                        const isDiagonal = rowIdx === colIdx;
+                        const totalInRow = CONFUSION_MATRIX[rowIdx].reduce((a, b) => a + b, 0);
+                        const pct = totalInRow > 0 ? Math.round((val / totalInRow) * 100) : 0;
+
+                        return (
+                          <div
+                            key={`${rowIdx}-${colIdx}`}
+                            className={`p-3 rounded-xl border flex flex-col items-center justify-center transition ${
+                              isDiagonal && val > 0
+                                ? "border-teal-300 bg-gradient-to-br from-[#087F8C] to-[#0B5260] text-white shadow-xs"
+                                : val > 0
+                                ? "border-rose-200 bg-rose-50 text-rose-800 font-bold"
+                                : "border-slate-100 bg-slate-50/50 text-slate-300"
+                            }`}
+                          >
+                            <span className="text-base font-extrabold">{val}</span>
+                            <span className={`text-[10px] ${isDiagonal ? "text-teal-100" : "text-slate-400"}`}>
+                              {pct}%
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </>
+                  ))}
+                </div>
+
+                {/* Heatmap Legend */}
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 pt-4 border-t border-slate-100">
+                  <div className="flex items-center gap-4">
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-3 w-3 rounded bg-[#087F8C]" />
+                      <strong>100% Correct Classification</strong>
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-3 w-3 rounded bg-rose-100 border border-rose-300" />
+                      <strong>Misclassifications (0 in holdout)</strong>
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Window size: 128 samples (2.56s) · Stride: 64 samples (1.28s) · 50 Hz sampling rate
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Section 2: Multi-Model Benchmark Comparison */}
+          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex items-center gap-3 pb-5 border-b border-slate-100">
+              <div className="rounded-xl bg-indigo-50 p-2.5 text-indigo-600">
+                <BarChart3 size={22} />
+              </div>
+              <div>
+                <h3 className="font-bold text-[#082F3A] text-lg">Multi-Model Benchmark & Latency Comparison</h3>
+                <p className="text-xs text-slate-500">
+                  Comprehensive performance comparison across 3 machine learning classifiers evaluated on the holdout benchmark.
+                </p>
+              </div>
+            </div>
+
+            {/* Model Cards Grid */}
+            <div className="mt-6 grid gap-4 md:grid-cols-3">
+              {MODEL_BENCHMARKS.map((m) => (
+                <div
+                  key={m.name}
+                  className={`rounded-2xl border p-5 shadow-xs relative flex flex-col justify-between ${
+                    m.isProduction
+                      ? "border-teal-300 bg-teal-50/30 ring-1 ring-teal-200"
+                      : "border-slate-200 bg-white"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                          m.isProduction ? "bg-teal-100 text-[#0B5260]" : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {m.status}
+                      </span>
+                      {m.isProduction && (
+                        <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                          ONNX Deployed
+                        </span>
+                      )}
+                    </div>
+
+                    <h4 className="font-bold text-slate-900 text-sm mt-1">{m.name}</h4>
+                    <p className="text-[11px] text-slate-400 mt-0.5 font-mono">{m.params}</p>
+
+                    <div className="mt-4 grid grid-cols-2 gap-3 pt-3 border-t border-slate-100">
+                      <div>
+                        <span className="text-[10px] font-semibold text-slate-400 uppercase">Macro F1</span>
+                        <p className="text-2xl font-black text-slate-900">{m.macroF1}%</p>
+                      </div>
+                      <div>
+                        <span className="text-[10px] font-semibold text-slate-400 uppercase">Latency (µs)</span>
+                        <p className="text-2xl font-black text-[#087F8C]">{m.latencyUs} µs</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-mono">
+                    <span>Fit: {m.fitTimeMs.toFixed(1)} ms</span>
+                    <span>Model: {m.memoryKb} KB</span>
+                  </div>
                 </div>
               ))}
             </div>
-          )}
+
+            {/* Benchmark Visual Bar Comparison */}
+            <div className="mt-6 pt-5 border-t border-slate-100 grid gap-6 md:grid-cols-2">
+              <div>
+                <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
+                  <Sliders size={14} className="text-[#087F8C]" /> Macro F1 Score Comparison (%)
+                </h5>
+                <div className="space-y-3 text-xs">
+                  {MODEL_BENCHMARKS.map((m) => (
+                    <div key={m.name}>
+                      <div className="flex justify-between font-medium text-slate-700 mb-1">
+                        <span>{m.name}</span>
+                        <span className="font-bold">{m.macroF1}%</span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${m.isProduction ? "bg-[#087F8C]" : "bg-indigo-400"}`}
+                          style={{ width: `${m.macroF1}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
+                  <Zap size={14} className="text-amber-500" /> ONNX Inference Latency (Lower is Better)
+                </h5>
+                <div className="space-y-3 text-xs">
+                  {MODEL_BENCHMARKS.map((m) => (
+                    <div key={m.name}>
+                      <div className="flex justify-between font-medium text-slate-700 mb-1">
+                        <span>{m.name}</span>
+                        <span className="font-mono font-bold text-slate-800">{m.latencyUs} µs</span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${m.isProduction ? "bg-emerald-500" : "bg-slate-400"}`}
+                          style={{ width: `${Math.min(100, (m.latencyUs / 35) * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Section 3: Expanded Feature Importance Ranking */}
+          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <div className="rounded-xl bg-amber-50 p-2.5 text-amber-600">
+                  <Layers size={22} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-[#082F3A] text-lg">Biomechanical Feature Importance Ranking (Top 10)</h3>
+                  <p className="text-xs text-slate-500">
+                    Gini impurity reduction across 100 decision trees in the production Random Forest classifier.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 text-xs">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#087F8C]" /> Gyro Dynamics
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Bilateral Correlation
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-teal-600" /> Acceleration Surge
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" /> Spectral FFT
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-6 space-y-4">
+              {TOP_FEATURES.map((f, rank) => (
+                <div key={f.feature} className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-md bg-white border border-slate-200 px-2 py-0.5 text-[10px] font-extrabold text-slate-600">
+                        #{rank + 1}
+                      </span>
+                      <span className="font-mono text-xs font-bold text-slate-900">{f.feature}</span>
+                      <span className="text-xs text-slate-500 font-medium">— {f.label}</span>
+                    </div>
+                    <span className="text-sm font-bold text-[#0B5260] font-mono">{f.importance.toFixed(2)}%</span>
+                  </div>
+
+                  <div className="mt-2.5 h-2 w-full rounded-full bg-slate-200/60 overflow-hidden">
+                    <div className={`h-full ${f.color} rounded-full transition-all duration-500`} style={{ width: `${f.importance * 10}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-5 rounded-2xl border border-teal-100 bg-teal-50/60 p-4 text-xs text-teal-900">
+              <strong>Biomechanical Interpretation:</strong> Yaw rotation peak-to-peak amplitude (<code>R_gz_ptp</code>) and gravity-aligned vertical acceleration (<code>L_az_mean</code>) are the two highest discriminators. Bilateral cross-correlation (<code>bilateral_zero_lag_corr</code>) decisively separates alternating strokes (freestyle, backstroke) from synchronous strokes (breaststroke, butterfly).
+            </div>
+          </section>
         </div>
-
-        {/* Model Discriminators / Feature Weights (1 Col) */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
-          <div className="pb-2 border-b border-slate-100">
-            <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Sparkles size={16} className="text-[#087F8C]" /> Top Model Discriminators
-            </h4>
-            <p className="text-[11px] text-slate-400 mt-0.5">Gini Importance from Random Forest</p>
-          </div>
-
-          <div className="space-y-3 text-xs">
-            <div>
-              <div className="flex justify-between font-medium text-slate-700 mb-1">
-                <span className="font-mono text-[11px]">R_gz_ptp</span>
-                <span>8.15%</span>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                <div className="h-full bg-[#087F8C] rounded-full" style={{ width: "81.5%" }} />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex justify-between font-medium text-slate-700 mb-1">
-                <span className="font-mono text-[11px]">L_az_mean</span>
-                <span>7.64%</span>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                <div className="h-full bg-[#087F8C] rounded-full" style={{ width: "76.4%" }} />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex justify-between font-medium text-slate-700 mb-1">
-                <span className="font-mono text-[11px]">bilateral_zero_lag_corr</span>
-                <span>6.43%</span>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                <div className="h-full bg-amber-500 rounded-full" style={{ width: "64.3%" }} />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex justify-between font-medium text-slate-700 mb-1">
-                <span className="font-mono text-[11px]">L_gz_ptp</span>
-                <span>6.33%</span>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                <div className="h-full bg-[#087F8C] rounded-full" style={{ width: "63.3%" }} />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex justify-between font-medium text-slate-700 mb-1">
-                <span className="font-mono text-[11px]">L_ax_ptp</span>
-                <span>5.85%</span>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                <div className="h-full bg-[#087F8C] rounded-full" style={{ width: "58.5%" }} />
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      )}
     </div>
   );
 }

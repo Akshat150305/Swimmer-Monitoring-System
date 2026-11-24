@@ -120,6 +120,23 @@ export function useTelemetry() {
         buf.leftIMU = raw;
         topicCountsRef.current.leftImu += 1;
         buf.newRawLeft.push(raw);
+
+        // Immediate client fallback: push paired chart point if right IMU is available
+        if (buf.rightIMU && topicCountsRef.current.processed === 0) {
+          const leftMag = typeof raw.accel_magnitude_g === "number" ? raw.accel_magnitude_g : Math.sqrt(raw.ax_g**2 + raw.ay_g**2 + raw.az_g**2);
+          const r = buf.rightIMU;
+          const rightMag = typeof r.accel_magnitude_g === "number" ? r.accel_magnitude_g : Math.sqrt(r.ax_g**2 + r.ay_g**2 + r.az_g**2);
+          buf.newSwimmer2Points.push({
+            time,
+            timestampMs: raw.timestamp_ms || Date.now(),
+            leftAccel: leftMag,
+            rightAccel: rightMag,
+            leftGyro: Math.sqrt(raw.gx_dps**2 + raw.gy_dps**2 + raw.gz_dps**2),
+            rightGyro: Math.sqrt(r.gx_dps**2 + r.gy_dps**2 + r.gz_dps**2),
+            strokeDetected: false,
+            turnCandidate: false,
+          });
+        }
       } else if (event.dataType === "right_imu") {
         const raw = event.data as unknown as Swimmer2IMUData;
         buf.rightIMU = raw;

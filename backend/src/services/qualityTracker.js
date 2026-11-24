@@ -152,6 +152,10 @@ class QualityTracker {
     }
   }
 
+  getQuality(swimmerId = null) {
+    return this.getQualityMetrics(swimmerId);
+  }
+
   getQualityMetrics(swimmerId = null) {
     this.updateRates();
 
