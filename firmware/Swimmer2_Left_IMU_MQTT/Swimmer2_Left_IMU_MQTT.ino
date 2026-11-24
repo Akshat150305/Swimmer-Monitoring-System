@@ -82,22 +82,59 @@ uint32_t lastTimingReportMillis = 0;
 bool sensorReady = false;
 
 // =====================================================
-// 4. I2C SENSOR DETECTION
+// 4. I2C SENSOR DETECTION & BUS SCANNER
 // =====================================================
 
-bool checkI2C(uint8_t address) {
+uint8_t probeI2C(uint8_t address) {
   Wire.beginTransmission(address);
-  return Wire.endTransmission() == 0;
+  return Wire.endTransmission();
+}
+
+bool scanI2CBus(uint8_t &foundAddr) {
+  Serial.println("[I2C] Scanning bus (0x01 to 0x7F)...");
+  int nDevices = 0;
+  foundAddr = 0;
+
+  for (uint8_t address = 1; address < 127; address++) {
+    Wire.beginTransmission(address);
+    uint8_t error = Wire.endTransmission();
+
+    if (error == 0) {
+      Serial.printf("[I2C] Device discovered at address 0x%02X\n", address);
+      if (address == MPU_ADDR_1 || address == MPU_ADDR_2) {
+        foundAddr = address;
+      }
+      nDevices++;
+    } else if (error == 4) {
+      Serial.printf("[I2C] Unknown hardware error at address 0x%02X (check SDA/SCL pullups)\n", address);
+    }
+  }
+
+  if (nDevices == 0) {
+    Serial.println("[I2C] No I2C devices found! Check 3.3V, GND, SDA (GPIO 6) and SCL (GPIO 7)");
+    return false;
+  }
+  return (foundAddr != 0);
 }
 
 bool initializeMPU() {
-  if (checkI2C(MPU_ADDR_1)) {
+  uint8_t err1 = probeI2C(MPU_ADDR_1);
+  if (err1 == 0) {
     mpuAddress = MPU_ADDR_1;
-  } else if (checkI2C(MPU_ADDR_2)) {
-    mpuAddress = MPU_ADDR_2;
   } else {
-    Serial.println("[ERROR] MPU6050 not detected on I2C bus (Check SDA/SCL wiring)");
-    return false;
+    uint8_t err2 = probeI2C(MPU_ADDR_2);
+    if (err2 == 0) {
+      mpuAddress = MPU_ADDR_2;
+    } else {
+      Serial.printf("[I2C] Probe 0x68 returned error %d, 0x69 returned error %d\n", err1, err2);
+      uint8_t discovered = 0;
+      if (scanI2CBus(discovered)) {
+        mpuAddress = discovered;
+      } else {
+        Serial.println("[ERROR] MPU6050 not detected on I2C bus (Check SDA/SCL wiring)");
+        return false;
+      }
+    }
   }
 
   Serial.printf("[INFO] MPU6050 found at 0x%02X\n", mpuAddress);
@@ -361,16 +398,16 @@ void setup() {
   Serial.println();
   Serial.println("====================================");
   Serial.println("SWIMMER MONITORING SYSTEM");
-  Serial.println("SWIMMER 2 - LEFT IMU NODE (OPTIMIZED)");
+  Serial.println("SWIMMER 2 - LEFT IMU NODE");
   Serial.println("ESP32-C6 + MPU6050 + MQTT");
   Serial.println("====================================");
 
-  // Fast I2C mode (400 kHz) and timeout guard against loose wire freeze
+  // Standard 100 kHz I2C mode (proven matching Right node)
   Wire.begin(I2C_SDA, I2C_SCL);
-  Wire.setClock(400000); // 400 kHz Fast Mode (cuts read time from ~1800 us to ~450 us)
-  Wire.setTimeOut(25);   // Prevent infinite clock stretch if jumper wire is loose
+  Wire.setClock(100000);
+  delay(100); // Sensor power-on stabilization delay
 
-  Serial.println("[I2C] Initialized (400 kHz Fast Mode, 25ms timeout guard)");
+  Serial.println("[I2C] Initialized (100 kHz Standard Mode on SDA=6, SCL=7)");
 
   sensorReady = initializeMPU();
   if (!sensorReady) {
@@ -383,11 +420,11 @@ void setup() {
   // Calibrate gyroscope at rest
   calibrateGyroscope();
 
-  // Configure MQTT with tight non-blocking socket timeout
+  // Configure MQTT with 1-second socket timeout
   mqttClient.setServer(MQTT_HOST, MQTT_PORT);
   mqttClient.setBufferSize(512);
   mqttClient.setKeepAlive(30);
-  mqttClient.setSocketTimeout(1); // 1 second timeout (was 3s)
+  mqttClient.setSocketTimeout(1);
 
   // Start Wi-Fi
   startWiFi();
