@@ -5,7 +5,6 @@ const SwimmerData = require("../models/SwimmerData");
 const socketService = require("./socketService");
 const qualityTracker = require("./qualityTracker");
 const gamificationService = require("./gamificationService");
-const kinematicsService = require("./kinematicsService");
 
 class SessionService {
   constructor() {
@@ -230,7 +229,15 @@ class SessionService {
 
     if (telemetry.length === 0) {
       // Check if kinematics engine has live metrics from active stream
-      const kin = kinematicsService ? kinematicsService.getKinematics(session.swimmerId) : null;
+      let kin = null;
+      try {
+        const kinematicsService = require("./kinematicsService");
+        kin = kinematicsService && typeof kinematicsService.getKinematics === "function"
+          ? kinematicsService.getKinematics(session.swimmerId)
+          : null;
+      } catch {
+        // kinematics unavailable
+      }
       const qual = qualityTracker ? qualityTracker.getQuality(session.swimmerId) : null;
 
       if (session.swimmerId === 1) {

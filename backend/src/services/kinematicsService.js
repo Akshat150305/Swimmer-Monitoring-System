@@ -7,7 +7,17 @@
  */
 
 const socketService = require("./socketService");
-const sessionService = require("./sessionService");
+let sessionService = null;
+function getSessionService() {
+  if (!sessionService) {
+    try {
+      sessionService = require("./sessionService");
+    } catch {
+      // circular dependency fallback
+    }
+  }
+  return sessionService;
+}
 
 class KinematicsService {
   constructor() {
@@ -55,7 +65,10 @@ class KinematicsService {
     const nowMs = receivedAt ? new Date(receivedAt).getTime() : Date.now();
 
     // Dynamically sync pool length from active session if present
-    const activeSession = sessionService.getActiveSession(sId);
+    const sessionSvc = getSessionService();
+    const activeSession = sessionSvc && typeof sessionSvc.getActiveSession === "function"
+      ? sessionSvc.getActiveSession(sId)
+      : null;
     if (activeSession && activeSession.poolLengthMeters) {
       state.poolLengthMeters = activeSession.poolLengthMeters;
     }
