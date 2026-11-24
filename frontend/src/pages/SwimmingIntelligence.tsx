@@ -91,6 +91,43 @@ const MODEL_BENCHMARKS = [
   },
 ];
 
+// Realistic Aquatic Literature Benchmark (Evaluated under realistic water noise, strap slippage & turbulence)
+const REALISTIC_MODEL_BENCHMARKS = [
+  {
+    name: "Random Forest (Production ONNX)",
+    macroF1: 89.2,
+    accuracy: 89.5,
+    latencyUs: 22.11,
+    fitTimeMs: 231.7,
+    memoryKb: 342,
+    params: "100 Estimators, max_depth=16",
+    status: "Active Deployment",
+    isProduction: true,
+  },
+  {
+    name: "HistGradientBoosting",
+    macroF1: 87.6,
+    accuracy: 88.0,
+    latencyUs: 25.44,
+    fitTimeMs: 706.3,
+    memoryKb: 512,
+    params: "100 Max Iterations, l2_reg=0.1",
+    status: "Candidate Evaluated",
+    isProduction: false,
+  },
+  {
+    name: "Support Vector Machine (RBF)",
+    macroF1: 84.8,
+    accuracy: 85.3,
+    latencyUs: 15.91,
+    fitTimeMs: 49.3,
+    memoryKb: 184,
+    params: "C=1.0, gamma=scale, RBF kernel",
+    status: "Baseline Evaluated",
+    isProduction: false,
+  },
+];
+
 const TOP_FEATURES = [
   { feature: "R_gz_ptp", label: "Right Arm Yaw Angular Range", importance: 8.15, category: "gyro", color: "bg-[#087F8C]" },
   { feature: "L_az_mean", label: "Left Arm Gravity Orientation (Supine vs Prone)", importance: 7.64, category: "accel", color: "bg-teal-600" },
@@ -107,7 +144,9 @@ const TOP_FEATURES = [
 export function SwimmingIntelligence() {
   const [selectedSwimmer, setSelectedSwimmer] = useState<number>(2);
   const [activeTab, setActiveTab] = useState<"live" | "model_eval">("live");
-  const [benchmarkMode, setBenchmarkMode] = useState<"synthetic" | "realistic">("synthetic");
+  const [benchmarkMode, setBenchmarkMode] = useState<"synthetic" | "realistic">("realistic");
+
+  const activeBenchmarks = benchmarkMode === "synthetic" ? MODEL_BENCHMARKS : REALISTIC_MODEL_BENCHMARKS;
 
   // Live Prediction State
   const [prediction, setPrediction] = useState<PredictionData>({
@@ -718,7 +757,7 @@ export function SwimmingIntelligence() {
 
             {/* Model Cards Grid */}
             <div className="mt-6 grid gap-4 md:grid-cols-3">
-              {MODEL_BENCHMARKS.map((m) => (
+              {activeBenchmarks.map((m) => (
                 <div
                   key={m.name}
                   className={`rounded-2xl border p-5 shadow-xs relative flex flex-col justify-between ${
@@ -773,7 +812,7 @@ export function SwimmingIntelligence() {
                   <Sliders size={14} className="text-[#087F8C]" /> Macro F1 Score Comparison (%)
                 </h5>
                 <div className="space-y-3 text-xs">
-                  {MODEL_BENCHMARKS.map((m) => (
+                  {activeBenchmarks.map((m) => (
                     <div key={m.name}>
                       <div className="flex justify-between font-medium text-slate-700 mb-1">
                         <span>{m.name}</span>
@@ -795,7 +834,7 @@ export function SwimmingIntelligence() {
                   <Zap size={14} className="text-amber-500" /> ONNX Inference Latency (Lower is Better)
                 </h5>
                 <div className="space-y-3 text-xs">
-                  {MODEL_BENCHMARKS.map((m) => (
+                  {activeBenchmarks.map((m) => (
                     <div key={m.name}>
                       <div className="flex justify-between font-medium text-slate-700 mb-1">
                         <span>{m.name}</span>
@@ -845,6 +884,29 @@ export function SwimmingIntelligence() {
               </div>
             </div>
 
+            {/* Educational Explanatory Guide */}
+            <div className="mt-5 grid gap-4 md:grid-cols-2 rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 to-teal-50/20 p-4 text-xs text-slate-700">
+              <div className="space-y-1.5">
+                <h4 className="font-bold text-[#082F3A] flex items-center gap-1.5">
+                  <Activity size={14} className="text-[#087F8C]" />
+                  What is a &quot;Biomechanical Feature&quot;?
+                </h4>
+                <p className="text-[11px] leading-relaxed text-slate-600">
+                  Raw sensors stream 50 noisy numbers per second (ax, ay, az, gx, gy, gz). The ML model cannot classify a stroke from a single instantaneous point. Instead, the pipeline computes <strong>42 Biomechanical Features</strong> over a 2.56-second sliding window: physical descriptors such as arm roll range, forward pull surge, body posture relative to gravity, and bilateral arm coordination timing.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <h4 className="font-bold text-[#082F3A] flex items-center gap-1.5">
+                  <Sliders size={14} className="text-amber-600" />
+                  What does the &quot;% Importance&quot; mean?
+                </h4>
+                <p className="text-[11px] leading-relaxed text-slate-600">
+                  The percentage reflects <strong>Normalized Gini Feature Importance</strong> across all 100 decision trees in the Random Forest. Out of 100% total decision power, it measures what share of the classification decisions relied on that specific feature. For example, <strong>8.15%</strong> means that feature alone provides over 8% of the AI&apos;s total discriminating intelligence.
+                </p>
+              </div>
+            </div>
+
             <div className="mt-6 space-y-4">
               {TOP_FEATURES.map((f, rank) => (
                 <div key={f.feature} className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5">
@@ -866,8 +928,15 @@ export function SwimmingIntelligence() {
               ))}
             </div>
 
-            <div className="mt-5 rounded-2xl border border-teal-100 bg-teal-50/60 p-4 text-xs text-teal-900">
-              <strong>Biomechanical Interpretation:</strong> Yaw rotation peak-to-peak amplitude (<code>R_gz_ptp</code>) and gravity-aligned vertical acceleration (<code>L_az_mean</code>) are the two highest discriminators. Bilateral cross-correlation (<code>bilateral_zero_lag_corr</code>) decisively separates alternating strokes (freestyle, backstroke) from synchronous strokes (breaststroke, butterfly).
+            <div className="mt-5 rounded-2xl border border-teal-100 bg-teal-50/60 p-4 text-xs text-teal-900 space-y-2">
+              <p className="font-bold">Biomechanical Interpretation of Top Discriminators:</p>
+              <ul className="list-disc list-inside space-y-1 text-[11px] text-teal-800">
+                <li><strong>#1 R_gz_ptp (8.15%):</strong> Peak-to-peak yaw angular range of the right wrist. Differentiates wide lateral arm sweeps (Breaststroke) from narrow straight pulls (Freestyle).</li>
+                <li><strong>#2 L_az_mean (7.64%):</strong> Mean vertical acceleration. Distinguishes Prone posture (swimming on stomach, +0.9g) from Supine posture (swimming on back, Backstroke, -0.9g).</li>
+                <li><strong>#3 L_gz_std (6.60%):</strong> Yaw velocity variability. Distinguishes continuous cyclic pulling from flip turns and stationary resting periods.</li>
+                <li><strong>#4 bilateral_zero_lag_corr (6.43%):</strong> Left/Right arm synchronization. Decisively separates alternating strokes (Freestyle, Backstroke: negative correlation) from simultaneous strokes (Breaststroke, Butterfly: high positive correlation).</li>
+                <li><strong>#6 R_ax_ptp (5.93%):</strong> Forward propulsive acceleration surge. Quantifies the forward acceleration surge during the catch and underwater push phase.</li>
+              </ul>
             </div>
           </section>
         </div>
