@@ -107,6 +107,9 @@ export interface KinematicEventPayload {
   details: {
     strokeCount?: number;
     strokeRate?: number;
+    armTurnover?: number;
+    turnCandidateCount?: number;
+    dynamicVelocity?: number;
     laps?: number;
     estimatedDistance?: number;
     estimatedVelocity?: number;

@@ -215,6 +215,14 @@ export function SwimmingIntelligence() {
             ...k,
             strokeCount: event.details.strokeCount ?? k.strokeCount,
             strokeRateSPM: event.details.strokeRate ?? k.strokeRateSPM,
+            armTurnoverSPM: event.details.armTurnover ?? k.armTurnoverSPM,
+            dynamicVelocityMs: event.details.dynamicVelocity ?? k.dynamicVelocityMs,
+          }));
+        }
+        if (event.details.turnCandidateCount !== undefined) {
+          setKinematics((k) => ({
+            ...k,
+            turnCandidateCount: event.details.turnCandidateCount ?? k.turnCandidateCount,
           }));
         }
         if (event.details.laps !== undefined) {
@@ -222,6 +230,7 @@ export function SwimmingIntelligence() {
             ...k,
             laps: event.details.laps ?? k.laps,
             estimatedDistanceMeters: event.details.estimatedDistance ?? k.estimatedDistanceMeters,
+            estimatedVelocityMs: event.details.estimatedVelocity ?? k.estimatedVelocityMs,
           }));
         }
       }

@@ -157,10 +157,10 @@ class KinematicsService {
     }
 
     // 2. Turn Candidate Detection
-    // Turn criteria: Large rotational surge (|gyroMag| > 250 dps), followed by pushoff
-    // Lockout period: Minimum 8000 ms between turns (fastest lap in 25m pool is > 9s)
-    const TURN_LOCKOUT_MS = 9000;
-    const TURN_GYRO_THRESHOLD = 260.0; // dps
+    // Turn criteria: Rotational surge (|gyroMag| > 200 dps), followed by pushoff
+    // Lockout period: 5000 ms between turns to prevent duplicate trigger on single turn
+    const TURN_LOCKOUT_MS = 5000;
+    const TURN_GYRO_THRESHOLD = 200.0; // dps
 
     if (gyroMag > TURN_GYRO_THRESHOLD) {
       if (!state.lastTurnTimeMs || (nowMs - state.lastTurnTimeMs) >= TURN_LOCKOUT_MS) {

@@ -171,11 +171,14 @@ class InferenceService {
     let right = this.rightBuffer;
 
     // Robust single-sensor fallback: if one side is missing or delayed,
-    // mirror the active hand with biomechanically consistent axis reflection
+    // synthesize the alternating hand with 180-deg phase shift (64 samples at 50 Hz)
+    // and lateral axis reflection so bilateral features match authentic crawl stroke
     if (left.length < this.windowSize && right.length >= this.windowSize) {
-      left = right.map(([ax, ay, az, gx, gy, gz]) => [ax, -ay, az, gx, -gy, -gz]);
+      const rolledRight = right.slice(64).concat(right.slice(0, 64));
+      left = rolledRight.map(([ax, ay, az, gx, gy, gz]) => [ax, -ay, az, gx, -gy, -gz]);
     } else if (right.length < this.windowSize && left.length >= this.windowSize) {
-      right = left.map(([ax, ay, az, gx, gy, gz]) => [ax, -ay, az, gx, -gy, -gz]);
+      const rolledLeft = left.slice(64).concat(left.slice(0, 64));
+      right = rolledLeft.map(([ax, ay, az, gx, gy, gz]) => [ax, -ay, az, gx, -gy, -gz]);
     }
 
     if (left.length < this.windowSize || right.length < this.windowSize) {
