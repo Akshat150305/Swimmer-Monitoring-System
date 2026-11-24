@@ -78,6 +78,7 @@ export function useTelemetry() {
   const lastTurnTimestampRef = useRef(0);
   const strokeCountRef = useRef(0);
   const turnCandidateCountRef = useRef(0);
+  const lastProcessedTimestampRef = useRef(0);
 
   // Packet rate counters
   const packetCounterRef = useRef(0);
@@ -125,6 +126,56 @@ export function useTelemetry() {
       })
       .catch(() => {});
 
+    // Hydrate latest Swimmer 2 telemetry
+    fetch(`${apiUrl}/api/swimmers/2/latest`)
+      .then((res) => res.json())
+      .then((res) => {
+        if (res.success && res.data) {
+          const buf = bufferRef.current;
+          if (res.data.left_imu?.data) {
+            buf.leftIMU = res.data.left_imu.data;
+            setLeftIMU(res.data.left_imu.data);
+          }
+          if (res.data.right_imu?.data) {
+            buf.rightIMU = res.data.right_imu.data;
+            setRightIMU(res.data.right_imu.data);
+          }
+          if (res.data.bilateral_processed?.data) {
+            buf.processed = res.data.bilateral_processed.data;
+            setProcessed(res.data.bilateral_processed.data);
+            lastProcessedTimestampRef.current = Date.now();
+          }
+        }
+      })
+      .catch(() => {});
+
+    // Hydrate recent Swimmer 2 points for acceleration comparison chart
+    fetch(`${apiUrl}/api/swimmers/2/history?limit=120`)
+      .then((res) => res.json())
+      .then((res) => {
+        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+          const pts: ChartPoint[] = [];
+          for (const item of res.data) {
+            const time = new Date(item.receivedAt).toLocaleTimeString();
+            const tMs = new Date(item.receivedAt).getTime();
+            if (item.dataType === "bilateral_processed" && item.data) {
+              pts.push({
+                time,
+                timestampMs: item.data.left_timestamp_ms || tMs,
+                leftAccel: item.data.left_accel_magnitude_g,
+                rightAccel: item.data.right_accel_magnitude_g,
+                leftGyro: item.data.left_gyro_magnitude_dps,
+                rightGyro: item.data.right_gyro_magnitude_dps,
+              });
+            }
+          }
+          if (pts.length > 0) {
+            setSwimmer2History(pts.slice(-120));
+          }
+        }
+      })
+      .catch(() => {});
+
     const handleConnect = () => {
       setConnected(true);
       setSystemStatus((prev) => ({ ...prev, connected: true }));
@@ -133,6 +184,117 @@ export function useTelemetry() {
     const handleDisconnect = () => {
       setConnected(false);
       setSystemStatus((prev) => ({ ...prev, connected: false }));
+    };
+
+    const triggerStrokeAndPointFallback = (activeSide: "left" | "right", activeRaw: Swimmer2IMUData) => {
+      const time = new Date().toLocaleTimeString();
+      const now = Date.now();
+      const buf = bufferRef.current;
+      const l = buf.leftIMU;
+      const r = buf.rightIMU;
+
+      const leftMag = l
+        ? typeof l.accel_magnitude_g === "number"
+          ? l.accel_magnitude_g
+          : Math.sqrt((l.ax_g || 0) ** 2 + (l.ay_g || 0) ** 2 + (l.az_g || 0) ** 2)
+        : 1.0;
+      const rightMag = r
+        ? typeof r.accel_magnitude_g === "number"
+          ? r.accel_magnitude_g
+          : Math.sqrt((r.ax_g || 0) ** 2 + (r.ay_g || 0) ** 2 + (r.az_g || 0) ** 2)
+        : 1.0;
+      const leftGyro = l ? Math.sqrt((l.gx_dps || 0) ** 2 + (l.gy_dps || 0) ** 2 + (l.gz_dps || 0) ** 2) : 0;
+      const rightGyro = r ? Math.sqrt((r.gx_dps || 0) ** 2 + (r.gy_dps || 0) ** 2 + (r.gz_dps || 0) ** 2) : 0;
+
+      const maxAccel = Math.max(leftMag, rightMag, 0.0001);
+      const maxGyro = Math.max(leftGyro, rightGyro, 0.0001);
+      buf.processed = {
+        swimmer_id: 2,
+        pair_id: `synth-${l?.seq ?? 0}-${r?.seq ?? 0}`,
+        arrival_delta_ms: Math.abs((l?.timestamp_ms || now) - (r?.timestamp_ms || now)),
+        left_timestamp_ms: l?.timestamp_ms || now,
+        right_timestamp_ms: r?.timestamp_ms || now,
+        left_accel_magnitude_g: Number(leftMag.toFixed(4)),
+        right_accel_magnitude_g: Number(rightMag.toFixed(4)),
+        mean_accel_magnitude_g: Number(((leftMag + rightMag) / 2).toFixed(4)),
+        accel_magnitude_difference_g: Number(Math.abs(leftMag - rightMag).toFixed(4)),
+        accel_difference_g: Number(Math.abs(leftMag - rightMag).toFixed(4)),
+        left_gyro_magnitude_dps: Number(leftGyro.toFixed(2)),
+        right_gyro_magnitude_dps: Number(rightGyro.toFixed(2)),
+        mean_gyro_magnitude_dps: Number(((leftGyro + rightGyro) / 2).toFixed(2)),
+        gyro_magnitude_difference_dps: Number(Math.abs(leftGyro - rightGyro).toFixed(2)),
+        accel_symmetry_ratio: Number(((Math.min(leftMag, rightMag) / maxAccel) * 100).toFixed(2)),
+        gyro_symmetry_ratio: Number(((Math.min(leftGyro, rightGyro) / maxGyro) * 100).toFixed(2)),
+        left_seq: l?.seq ?? 0,
+        right_seq: r?.seq ?? 0,
+      };
+
+      const activeMag = activeSide === "left" ? leftMag : rightMag;
+      const activeGyro = activeSide === "left" ? leftGyro : rightGyro;
+      const tMs = activeRaw.timestamp_ms || now;
+
+      const sample = { timestampMs: tMs, accel: activeMag, gyro: activeGyro };
+      const samples = [...strokeSamplesRef.current, sample].slice(-18);
+      strokeSamplesRef.current = samples;
+
+      let strokeDetected = false;
+      if (samples.length >= 6) {
+        const baselineSamples = samples.slice(0, -3).map((x) => x.accel).filter(Number.isFinite);
+        const baseline = baselineSamples.length ? baselineSamples.reduce((a, b) => a + b, 0) / baselineSamples.length : 1;
+        const [prev, peak, next] = samples.slice(-3);
+        if (
+          peak.accel > baseline + 0.07 &&
+          peak.accel > prev.accel &&
+          peak.accel >= next.accel &&
+          peak.timestampMs - lastStrokeTimestampRef.current >= 450
+        ) {
+          strokeDetected = true;
+          lastStrokeTimestampRef.current = peak.timestampMs;
+          strokeCountRef.current += 1;
+          strokeTimestampsRef.current = [...strokeTimestampsRef.current, peak.timestampMs].filter(
+            (t) => peak.timestampMs - t <= 60000
+          );
+
+          buf.newDetectionEvents.push({
+            id: `stroke-${peak.timestampMs}-${strokeCountRef.current}`,
+            type: "Stroke candidate",
+            time: new Date(peak.timestampMs).toLocaleTimeString(),
+            timestampMs: peak.timestampMs,
+            signal: `${activeSide === "left" ? "Left" : "Right"} acceleration magnitude`,
+            value: peak.accel,
+            threshold: "baseline + 0.07 g; debounce 450 ms",
+            swimmerId: 2,
+          });
+        }
+      }
+
+      const turnCandidate = activeGyro >= 180 && tMs - lastTurnTimestampRef.current >= 12000;
+      if (turnCandidate) {
+        lastTurnTimestampRef.current = tMs;
+        turnCandidateCountRef.current += 1;
+
+        buf.newDetectionEvents.push({
+          id: `turn-${tMs}-${turnCandidateCountRef.current}`,
+          type: "Turn candidate",
+          time: new Date(tMs).toLocaleTimeString(),
+          timestampMs: tMs,
+          signal: `${activeSide === "left" ? "Left" : "Right"} gyro magnitude`,
+          value: activeGyro,
+          threshold: "≥180 dps; cooldown 12 s",
+          swimmerId: 2,
+        });
+      }
+
+      buf.newSwimmer2Points.push({
+        time,
+        timestampMs: tMs,
+        leftAccel: leftMag,
+        rightAccel: rightMag,
+        leftGyro,
+        rightGyro,
+        strokeDetected,
+        turnCandidate,
+      });
     };
 
     const handleTelemetry = (event: TelemetryEvent) => {
@@ -159,31 +321,25 @@ export function useTelemetry() {
         topicCountsRef.current.leftImu += 1;
         buf.newRawLeft.push(raw);
 
-        // Immediate client fallback: push paired chart point if right IMU is available
-        if (buf.rightIMU && topicCountsRef.current.processed === 0) {
-          const leftMag = typeof raw.accel_magnitude_g === "number" ? raw.accel_magnitude_g : Math.sqrt(raw.ax_g**2 + raw.ay_g**2 + raw.az_g**2);
-          const r = buf.rightIMU;
-          const rightMag = typeof r.accel_magnitude_g === "number" ? r.accel_magnitude_g : Math.sqrt(r.ax_g**2 + r.ay_g**2 + r.az_g**2);
-          buf.newSwimmer2Points.push({
-            time,
-            timestampMs: raw.timestamp_ms || Date.now(),
-            leftAccel: leftMag,
-            rightAccel: rightMag,
-            leftGyro: Math.sqrt(raw.gx_dps**2 + raw.gy_dps**2 + raw.gz_dps**2),
-            rightGyro: Math.sqrt(r.gx_dps**2 + r.gy_dps**2 + r.gz_dps**2),
-            strokeDetected: false,
-            turnCandidate: false,
-          });
+        // If edge Pi processed telemetry has not arrived recently, run bilateral pairing fallback
+        if (Date.now() - lastProcessedTimestampRef.current > 600) {
+          triggerStrokeAndPointFallback("left", raw);
         }
       } else if (event.dataType === "right_imu") {
         const raw = event.data as unknown as Swimmer2IMUData;
         buf.rightIMU = raw;
         topicCountsRef.current.rightImu += 1;
         buf.newRawRight.push(raw);
+
+        // If edge Pi processed telemetry has not arrived recently, run bilateral pairing fallback
+        if (Date.now() - lastProcessedTimestampRef.current > 600) {
+          triggerStrokeAndPointFallback("right", raw);
+        }
       } else if (event.dataType === "bilateral_processed") {
         const data = event.data as unknown as Swimmer2ProcessedData;
         buf.processed = data;
         topicCountsRef.current.processed += 1;
+        lastProcessedTimestampRef.current = Date.now();
 
         const timestampMs = Number(data.left_timestamp_ms || Date.now());
         const sample = {
@@ -278,6 +434,11 @@ export function useTelemetry() {
         buf.newSwimmer1Points = [];
       }
 
+      const latestPoint =
+        buf.newSwimmer2Points.length > 0
+          ? buf.newSwimmer2Points[buf.newSwimmer2Points.length - 1]
+          : null;
+
       if (buf.newSwimmer2Points.length > 0) {
         setSwimmer2History((prev) => [...prev, ...buf.newSwimmer2Points].slice(-MAX_HISTORY));
         buf.newSwimmer2Points = [];
@@ -308,8 +469,13 @@ export function useTelemetry() {
       setStrokeRate(cycleCadence);
 
       // Compute dynamic intra-cycle velocity from latest IMU acceleration surge
-      const latestPoint = buf.newSwimmer2Points[buf.newSwimmer2Points.length - 1];
-      const accel = latestPoint?.leftAccel || latestPoint?.rightAccel || 1.0;
+      const accel =
+        latestPoint?.leftAccel ||
+        latestPoint?.rightAccel ||
+        buf.processed?.left_accel_magnitude_g ||
+        buf.rightIMU?.accel_magnitude_g ||
+        buf.leftIMU?.accel_magnitude_g ||
+        1.0;
       const baseVel = cycleCadence > 0 ? (cycleCadence * 1.35) / 60 : 0.85;
       const surge = Math.max(-0.35, Math.min(0.75, (accel - 1.0) * 0.42));
       const dynV = Math.max(0.15, Number((baseVel + surge).toFixed(2)));

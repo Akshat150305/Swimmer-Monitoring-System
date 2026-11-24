@@ -356,8 +356,30 @@ export function Overview() {
           {/* Bilateral Symmetries */}
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[
-              { label: "Accel. symmetry", value: processed ? formatValue(processed.accel_symmetry_ratio * 100, 1) : "--", unit: "%" },
-              { label: "Gyro symmetry", value: processed ? formatValue(processed.gyro_symmetry_ratio * 100, 1) : "--", unit: "%" },
+              {
+                label: "Accel. symmetry",
+                value: processed
+                  ? formatValue(
+                      processed.accel_symmetry_ratio > 1
+                        ? processed.accel_symmetry_ratio
+                        : processed.accel_symmetry_ratio * 100,
+                      1
+                    )
+                  : "--",
+                unit: "%",
+              },
+              {
+                label: "Gyro symmetry",
+                value: processed
+                  ? formatValue(
+                      processed.gyro_symmetry_ratio > 1
+                        ? processed.gyro_symmetry_ratio
+                        : processed.gyro_symmetry_ratio * 100,
+                      1
+                    )
+                  : "--",
+                unit: "%",
+              },
               { label: "Accel. difference", value: formatValue(processed?.accel_magnitude_difference_g, 3), unit: "g" },
               { label: "Sync delta", value: formatValue(processed?.arrival_delta_ms, 2), unit: "ms" },
             ].map((metric) => (

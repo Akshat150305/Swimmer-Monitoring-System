@@ -1,6 +1,7 @@
 const net = require("net");
 const path = require("path");
 const fs = require("fs");
+const { pathToFileURL } = require("url");
 
 async function main() {
   let aedesModule;
@@ -19,7 +20,7 @@ async function main() {
       if (candidate === "aedes") {
         aedesModule = await import("aedes");
       } else if (fs.existsSync(candidate)) {
-        const fileUrl = "file://" + candidate.replace(/\\/g, "/");
+        const fileUrl = pathToFileURL(candidate).href;
         aedesModule = await import(fileUrl);
       }
       if (aedesModule) break;

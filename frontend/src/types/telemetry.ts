@@ -42,13 +42,13 @@ export interface Swimmer2IMUData {
 
 export interface Swimmer2ProcessedData {
   swimmer_id: number;
-  data_type: "bilateral_processed";
+  data_type?: "bilateral_processed";
 
-  left_source: string;
-  right_source: string;
+  left_source?: string;
+  right_source?: string;
 
-  left_session_id: string;
-  right_session_id: string;
+  left_session_id?: string;
+  right_session_id?: string;
 
   left_seq: number;
   right_seq: number;
@@ -56,13 +56,14 @@ export interface Swimmer2ProcessedData {
   left_timestamp_ms: number;
   right_timestamp_ms: number;
 
-  pair_id: number;
+  pair_id: number | string;
   arrival_delta_ms: number;
 
   left_accel_magnitude_g: number;
   right_accel_magnitude_g: number;
   mean_accel_magnitude_g: number;
   accel_magnitude_difference_g: number;
+  accel_difference_g?: number;
 
   left_gyro_magnitude_dps: number;
   right_gyro_magnitude_dps: number;

@@ -143,7 +143,16 @@ export function Analytics() {
         />
         <MetricCard
           label="Acceleration symmetry"
-          value={processed ? formatValue(processed.accel_symmetry_ratio * 100, 1) : "--"}
+          value={
+            processed
+              ? formatValue(
+                  processed.accel_symmetry_ratio > 1
+                    ? processed.accel_symmetry_ratio
+                    : processed.accel_symmetry_ratio * 100,
+                  1
+                )
+              : "--"
+          }
           unit="%"
           icon={Activity}
           description="Left vs right balance"

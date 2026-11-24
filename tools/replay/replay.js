@@ -23,6 +23,7 @@
  */
 
 const path = require("path");
+const fs = require("fs");
 let mqtt;
 try {
   mqtt = require("mqtt");
@@ -35,11 +36,26 @@ try {
   }
 }
 
-// Try to load backend/.env if present
-try {
-  require("dotenv").config({ path: path.join(__dirname, "../../backend/.env") });
-} catch {
-  // dotenv optional
+// Robustly load backend/.env if present
+const envPath = path.join(__dirname, "../../backend/.env");
+if (fs.existsSync(envPath)) {
+  try {
+    const envContent = fs.readFileSync(envPath, "utf8");
+    for (const rawLine of envContent.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      const eqIdx = line.indexOf("=");
+      if (eqIdx !== -1) {
+        const key = line.slice(0, eqIdx).trim();
+        const val = line.slice(eqIdx + 1).trim();
+        if (!process.env[key]) {
+          process.env[key] = val;
+        }
+      }
+    }
+  } catch {
+    // env parsing fallback
+  }
 }
 
 const args = process.argv.slice(2);
