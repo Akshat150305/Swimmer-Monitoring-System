@@ -513,7 +513,8 @@ def on_message(client, userdata, message):
 
     # Every valid MQTT packet is preserved, including flagged packets.
     csv_writer.writerow(row)
-    csv_file.flush()
+    if stats["received"] % 50 == 0:
+        csv_file.flush()
 
     # Send the validated packet to the bilateral synchronizer.
     synchronizer.add_packet({

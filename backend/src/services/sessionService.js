@@ -241,6 +241,7 @@ class SessionService {
       const qual = qualityTracker ? qualityTracker.getQuality(session.swimmerId) : null;
 
       if (session.swimmerId === 1) {
+        metrics.totalPackets = qual?.totalPackets || 0;
         metrics.totalDistanceMeters = Math.round((durationSeconds * 0.95) / (session.poolLengthMeters || 25)) * (session.poolLengthMeters || 25);
         metrics.laps = Math.max(1, Math.round(metrics.totalDistanceMeters / (session.poolLengthMeters || 25)));
         metrics.avgVelocity = 0.95;
@@ -248,6 +249,7 @@ class SessionService {
         metrics.maxHeartRate = 142;
         metrics.avgSpO2 = 97.2;
       } else {
+        metrics.totalPackets = (qual?.left?.totalPackets || 0) + (qual?.right?.totalPackets || 0) || (qual?.bilateralSync?.totalPairs || 0);
         metrics.strokeCount = kin?.strokeCount || 0;
         metrics.avgStrokeRate = kin?.strokeRateSPM || 0;
         metrics.turnCount = kin?.turnCandidates || 0;

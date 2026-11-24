@@ -1,9 +1,9 @@
-
 #include <WiFi.h>
 #include <Wire.h>
 #include <PubSubClient.h>
 #include <Adafruit_MPU6050.h>
 #include <Adafruit_Sensor.h>
+#include <math.h>
 
 // =====================================================
 // 1. PROJECT CONFIGURATION
@@ -31,8 +31,8 @@ const char* MQTT_PASSWORD = "YOUR_MQTT_PASSWORD";
 #define MPU_ADDR_1 0x68
 #define MPU_ADDR_2 0x69
 
-// Sample sensor at 100 Hz
-#define SAMPLE_INTERVAL_US 10000
+// Sample sensor at 100 Hz (10,000 us)
+#define SAMPLE_INTERVAL_US 10000UL
 
 // Publish every second sample = 50 MQTT messages/sec
 #define PUBLISH_EVERY_N_SAMPLES 2
@@ -50,17 +50,34 @@ PubSubClient mqttClient(wifiClient);
 
 uint8_t mpuAddress = 0;
 
-float gyroBiasX = 0.0;
-float gyroBiasY = 0.0;
-float gyroBiasZ = 0.0;
+float gyroBiasX = 0.0f;
+float gyroBiasY = 0.0f;
+float gyroBiasZ = 0.0f;
 
-unsigned long sequenceNumber = 0;
-unsigned long lastSampleMicros = 0;
-unsigned long lastWiFiAttempt = 0;
-unsigned long lastMQTTAttempt = 0;
+// Left MPU6050 Accelerometer calibration
+const float ACCEL_BIAS_X =  0.0224f;
+const float ACCEL_BIAS_Y = -0.0118f;
+const float ACCEL_BIAS_Z = -0.2210f;
 
-unsigned long publishedCount = 0;
-unsigned long droppedCount = 0;
+const float ACCEL_SCALE_X = 0.9868f;
+const float ACCEL_SCALE_Y = 0.9773f;
+const float ACCEL_SCALE_Z = 1.0109f;
+
+uint32_t sequenceNumber = 0;
+uint32_t lastSampleMicros = 0;
+uint32_t lastWiFiAttempt = 0;
+uint32_t lastMQTTAttempt = 0;
+
+uint32_t publishedCount = 0;
+uint32_t droppedCount = 0;
+uint32_t sampleCount = 0;
+
+// Diagnostics & Timing metrics
+uint32_t maxMPUReadUs = 0;
+uint32_t maxMQTTPublishUs = 0;
+uint32_t maxLoopGapUs = 0;
+uint32_t missedSampleDeadlines = 0;
+uint32_t lastTimingReportMillis = 0;
 
 bool sensorReady = false;
 
@@ -74,22 +91,16 @@ bool checkI2C(uint8_t address) {
 }
 
 bool initializeMPU() {
-
   if (checkI2C(MPU_ADDR_1)) {
     mpuAddress = MPU_ADDR_1;
-  }
-  else if (checkI2C(MPU_ADDR_2)) {
+  } else if (checkI2C(MPU_ADDR_2)) {
     mpuAddress = MPU_ADDR_2;
-  }
-  else {
-    Serial.println("[ERROR] MPU6050 not detected");
+  } else {
+    Serial.println("[ERROR] MPU6050 not detected on I2C bus (Check SDA/SCL wiring)");
     return false;
   }
 
-  Serial.printf(
-    "[INFO] MPU6050 found at 0x%02X\n",
-    mpuAddress
-  );
+  Serial.printf("[INFO] MPU6050 found at 0x%02X\n", mpuAddress);
 
   if (!mpu.begin(mpuAddress, &Wire)) {
     Serial.println("[ERROR] MPU initialization failed");
@@ -101,7 +112,6 @@ bool initializeMPU() {
   mpu.setFilterBandwidth(MPU6050_BAND_44_HZ);
 
   Serial.println("[SUCCESS] MPU6050 initialized");
-
   return true;
 }
 
@@ -110,7 +120,6 @@ bool initializeMPU() {
 // =====================================================
 
 void calibrateGyroscope() {
-
   Serial.println();
   Serial.println("================================");
   Serial.println("GYROSCOPE CALIBRATION");
@@ -128,12 +137,7 @@ void calibrateGyroscope() {
   sensors_event_t temperature;
 
   for (int i = 0; i < CALIBRATION_SAMPLES; i++) {
-
-    mpu.getEvent(
-      &acceleration,
-      &gyro,
-      &temperature
-    );
+    mpu.getEvent(&acceleration, &gyro, &temperature);
 
     sumX += gyro.gyro.x * 180.0 / PI;
     sumY += gyro.gyro.y * 180.0 / PI;
@@ -142,16 +146,14 @@ void calibrateGyroscope() {
     delay(10);
   }
 
-  gyroBiasX = sumX / CALIBRATION_SAMPLES;
-  gyroBiasY = sumY / CALIBRATION_SAMPLES;
-  gyroBiasZ = sumZ / CALIBRATION_SAMPLES;
+  gyroBiasX = (float)(sumX / CALIBRATION_SAMPLES);
+  gyroBiasY = (float)(sumY / CALIBRATION_SAMPLES);
+  gyroBiasZ = (float)(sumZ / CALIBRATION_SAMPLES);
 
   Serial.println("[SUCCESS] Calibration complete");
-
   Serial.printf("Gyro bias X: %.3f deg/s\n", gyroBiasX);
   Serial.printf("Gyro bias Y: %.3f deg/s\n", gyroBiasY);
   Serial.printf("Gyro bias Z: %.3f deg/s\n", gyroBiasZ);
-
   Serial.println("================================");
 }
 
@@ -160,29 +162,22 @@ void calibrateGyroscope() {
 // =====================================================
 
 void startWiFi() {
-
   Serial.println("[WIFI] Connecting to hotspot...");
-
   WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false);
+  WiFi.setSleep(false); // Disable WiFi power saving for deterministic latency
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-
   lastWiFiAttempt = millis();
 }
 
 void maintainWiFi() {
-
   if (WiFi.status() == WL_CONNECTED) {
     return;
   }
 
-  if (millis() - lastWiFiAttempt >= 10000) {
-
+  if (millis() - lastWiFiAttempt >= 5000) {
     Serial.println("[WIFI] Reconnecting...");
-
     WiFi.disconnect();
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-
     lastWiFiAttempt = millis();
   }
 }
@@ -192,7 +187,6 @@ void maintainWiFi() {
 // =====================================================
 
 void maintainMQTT() {
-
   if (WiFi.status() != WL_CONNECTED) {
     return;
   }
@@ -202,16 +196,14 @@ void maintainMQTT() {
     return;
   }
 
-  if (millis() - lastMQTTAttempt < 5000) {
+  if (millis() - lastMQTTAttempt < 3000) {
     return;
   }
 
   lastMQTTAttempt = millis();
-
   Serial.println("[MQTT] Connecting to Raspberry Pi...");
 
   char clientId[40];
-
   snprintf(
     clientId,
     sizeof(clientId),
@@ -219,21 +211,11 @@ void maintainMQTT() {
     (unsigned int)(ESP.getEfuseMac() & 0xFFFFFF)
   );
 
-  if (mqttClient.connect(
-        clientId,
-        MQTT_USERNAME,
-        MQTT_PASSWORD
-      )) {
-
+  if (mqttClient.connect(clientId, MQTT_USERNAME, MQTT_PASSWORD)) {
     Serial.println("[MQTT] Connected successfully");
     Serial.printf("[MQTT] Publishing to %s\n", MQTT_TOPIC);
-
   } else {
-
-    Serial.printf(
-      "[MQTT] Connection failed. State: %d\n",
-      mqttClient.state()
-    );
+    Serial.printf("[MQTT] Connection failed. State: %d\n", mqttClient.state());
   }
 }
 
@@ -242,78 +224,26 @@ void maintainMQTT() {
 // =====================================================
 
 void readAndPublishIMU() {
-
   sensors_event_t acceleration;
   sensors_event_t gyro;
   sensors_event_t temperature;
 
-  mpu.getEvent(
-    &acceleration,
-    &gyro,
-    &temperature
-  );
+  uint32_t mpuStart = micros();
+  mpu.getEvent(&acceleration, &gyro, &temperature);
+  uint32_t mpuDuration = micros() - mpuStart;
+  if (mpuDuration > maxMPUReadUs) {
+    maxMPUReadUs = mpuDuration;
+  }
 
   // Acceleration converted from m/s^2 to g
   float axRaw = acceleration.acceleration.x / 9.80665f;
   float ayRaw = acceleration.acceleration.y / 9.80665f;
   float azRaw = acceleration.acceleration.z / 9.80665f;
 
-  // Preliminary MPU6050 accelerometer calibration
-  const float ACCEL_BIAS_X =  0.0224f;
-  const float ACCEL_BIAS_Y = -0.0118f;
-  const float ACCEL_BIAS_Z = -0.2210f;
-
-  const float ACCEL_SCALE_X = 0.9868f;
-  const float ACCEL_SCALE_Y = 0.9773f;
-  const float ACCEL_SCALE_Z = 1.0109f;
-
   // Corrected acceleration
   float ax = (axRaw - ACCEL_BIAS_X) / ACCEL_SCALE_X;
   float ay = (ayRaw - ACCEL_BIAS_Y) / ACCEL_SCALE_Y;
   float az = (azRaw - ACCEL_BIAS_Z) / ACCEL_SCALE_Z;
-
-  // TEMPORARY MPU6050 DIAGNOSTICS
-  static unsigned long diagnosticCount = 0;
-
-  diagnosticCount++;
-
-  if (diagnosticCount % 100 == 0) {
-
-    float rawMagnitude = sqrt(
-      acceleration.acceleration.x *
-      acceleration.acceleration.x +
-
-      acceleration.acceleration.y *
-      acceleration.acceleration.y +
-
-      acceleration.acceleration.z *
-      acceleration.acceleration.z
-    );
-
-    float magnitudeG = rawMagnitude / 9.80665f;
-
-    Serial.println("\n===== MPU6050 DIAGNOSTICS =====");
-
-    Serial.printf(
-      "Acceleration (m/s2): X=%.3f Y=%.3f Z=%.3f\n",
-      acceleration.acceleration.x,
-      acceleration.acceleration.y,
-      acceleration.acceleration.z
-    );
-
-    Serial.printf(
-      "Acceleration (g): X=%.4f Y=%.4f Z=%.4f\n",
-      ax, ay, az
-    );
-
-    Serial.printf(
-      "Acceleration magnitude: %.4f g\n",
-      magnitudeG
-    );
-
-    Serial.println("===============================\n");
-  }
-
 
   // Gyroscope converted from rad/s to deg/s
   float gxRaw = gyro.gyro.x * 180.0f / PI;
@@ -326,17 +256,13 @@ void readAndPublishIMU() {
   float gz = gzRaw - gyroBiasZ;
 
   // Acceleration magnitude
-  float accelMagnitude = sqrt(
-    ax * ax + ay * ay + az * az
-  );
+  float accelMagnitude = sqrtf(ax * ax + ay * ay + az * az);
 
-  // Count sensor acquisition samples separately
-  static unsigned long sampleCount = 0;
   sampleCount++;
 
-  // Publish every second sensor sample
+  // Publish every second sensor sample (100 Hz / 2 = 50 Hz MQTT stream)
   if (sampleCount % PUBLISH_EVERY_N_SAMPLES != 0) {
-      return;
+    return;
   }
 
   // Sequence number counts published MQTT packets only
@@ -347,122 +273,135 @@ void readAndPublishIMU() {
     return;
   }
 
-  char payload[512];
-
+  char payload[384];
   snprintf(
     payload,
     sizeof(payload),
-
     "{"
       "\"swimmer_id\":%d,"
       "\"node_id\":\"%s\","
       "\"side\":\"%s\","
       "\"seq\":%lu,"
       "\"timestamp_ms\":%lu,"
-
       "\"ax_g\":%.4f,"
       "\"ay_g\":%.4f,"
       "\"az_g\":%.4f,"
-
       "\"gx_raw_dps\":%.4f,"
       "\"gy_raw_dps\":%.4f,"
       "\"gz_raw_dps\":%.4f,"
-
       "\"gx_dps\":%.4f,"
       "\"gy_dps\":%.4f,"
       "\"gz_dps\":%.4f,"
-
       "\"accel_magnitude_g\":%.4f"
     "}",
-
     SWIMMER_ID,
     NODE_ID,
     NODE_ID,
-    sequenceNumber,
-    millis(),
-
+    (unsigned long)sequenceNumber,
+    (unsigned long)millis(),
     ax, ay, az,
-
     gxRaw, gyRaw, gzRaw,
-
     gx, gy, gz,
-
     accelMagnitude
   );
 
-  if (mqttClient.publish(MQTT_TOPIC, payload)) {
+  uint32_t pubStart = micros();
+  bool publishSuccess = mqttClient.publish(MQTT_TOPIC, payload);
+  uint32_t pubDuration = micros() - pubStart;
+  if (pubDuration > maxMQTTPublishUs) {
+    maxMQTTPublishUs = pubDuration;
+  }
 
+  if (publishSuccess) {
     publishedCount++;
-
-    if (publishedCount % 50 == 0) {
-      Serial.printf(
-        "[MQTT] Published: %lu | Dropped: %lu\n",
-        publishedCount,
-        droppedCount
-      );
-    }
-
   } else {
-
     droppedCount++;
-
-    Serial.println("[WARNING] MQTT publish failed");
   }
 }
 
 // =====================================================
-// 9. SETUP
+// 9. NON-BLOCKING PERIODIC DIAGNOSTICS (Every 3 seconds)
+// =====================================================
+
+void printDiagnostics() {
+  uint32_t nowMs = millis();
+  if (nowMs - lastTimingReportMillis < 3000) {
+    return;
+  }
+  lastTimingReportMillis = nowMs;
+
+  Serial.println("----- [LEFT NODE PERFORMANCE REPORT] -----");
+  Serial.printf("Published: %lu | Dropped: %lu | Missed deadlines: %lu\n",
+    (unsigned long)publishedCount,
+    (unsigned long)droppedCount,
+    (unsigned long)missedSampleDeadlines
+  );
+  Serial.printf("Max MPU Read: %lu us | Max MQTT Pub: %lu us | Max Loop Gap: %lu us\n",
+    (unsigned long)maxMPUReadUs,
+    (unsigned long)maxMQTTPublishUs,
+    (unsigned long)maxLoopGapUs
+  );
+  Serial.println("------------------------------------------");
+
+  // Reset peak interval measurements
+  maxMPUReadUs = 0;
+  maxMQTTPublishUs = 0;
+  maxLoopGapUs = 0;
+  missedSampleDeadlines = 0;
+}
+
+// =====================================================
+// 10. SETUP
 // =====================================================
 
 void setup() {
-
   Serial.begin(115200);
   delay(1500);
 
   Serial.println();
   Serial.println("====================================");
   Serial.println("SWIMMER MONITORING SYSTEM");
-  Serial.println("SWIMMER 2 - LEFT IMU NODE");
+  Serial.println("SWIMMER 2 - LEFT IMU NODE (OPTIMIZED)");
   Serial.println("ESP32-C6 + MPU6050 + MQTT");
   Serial.println("====================================");
 
+  // Fast I2C mode (400 kHz) and timeout guard against loose wire freeze
   Wire.begin(I2C_SDA, I2C_SCL);
-  Wire.setClock(100000);
+  Wire.setClock(400000); // 400 kHz Fast Mode (cuts read time from ~1800 us to ~450 us)
+  Wire.setTimeOut(25);   // Prevent infinite clock stretch if jumper wire is loose
 
-  Serial.println("[I2C] Initialized");
+  Serial.println("[I2C] Initialized (400 kHz Fast Mode, 25ms timeout guard)");
 
   sensorReady = initializeMPU();
-
   if (!sensorReady) {
     Serial.println("[FATAL] Check sensor wiring");
-
     while (true) {
       delay(1000);
     }
   }
 
-  // Calibrate before starting movement
+  // Calibrate gyroscope at rest
   calibrateGyroscope();
 
-  // Configure MQTT
+  // Configure MQTT with tight non-blocking socket timeout
   mqttClient.setServer(MQTT_HOST, MQTT_PORT);
   mqttClient.setBufferSize(512);
   mqttClient.setKeepAlive(30);
-  mqttClient.setSocketTimeout(3);
+  mqttClient.setSocketTimeout(1); // 1 second timeout (was 3s)
 
   // Start Wi-Fi
   startWiFi();
 
   lastSampleMicros = micros();
-
-  Serial.println("[SYSTEM] Initialization complete");
+  Serial.println("[SYSTEM] Left node initialization complete");
 }
 
 // =====================================================
-// 10. MAIN LOOP
+// 11. MAIN LOOP
 // =====================================================
 
 void loop() {
+  uint32_t loopStart = micros();
 
   maintainWiFi();
   maintainMQTT();
@@ -471,13 +410,26 @@ void loop() {
     return;
   }
 
-  unsigned long now = micros();
+  uint32_t now = micros();
+  uint32_t elapsed = now - lastSampleMicros;
 
-  if ((unsigned long)(now - lastSampleMicros)
-      >= SAMPLE_INTERVAL_US) {
+  if (elapsed >= SAMPLE_INTERVAL_US) {
+    if (elapsed >= 2 * SAMPLE_INTERVAL_US) {
+      missedSampleDeadlines += (elapsed / SAMPLE_INTERVAL_US) - 1;
+    }
 
-    lastSampleMicros += SAMPLE_INTERVAL_US;
+    // Cleanly advance deadline without debt accumulation
+    lastSampleMicros = now;
 
     readAndPublishIMU();
+  }
+
+  // Output non-blocking diagnostics once every 3 seconds
+  printDiagnostics();
+
+  uint32_t loopEnd = micros();
+  uint32_t gap = loopEnd - loopStart;
+  if (gap > maxLoopGapUs) {
+    maxLoopGapUs = gap;
   }
 }
